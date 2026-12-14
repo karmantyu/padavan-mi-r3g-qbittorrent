@@ -1,0 +1,6 @@
+*.trx
+*.log
+qbittorrent-nox
+qbittorrent-nox-*-mips
+*.tar.gz
+out/
