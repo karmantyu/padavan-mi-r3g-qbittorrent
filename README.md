@@ -6,6 +6,12 @@ Run qBittorrent-nox 5.3.1 directly from the firmware. Manage it in **USB Applica
 
 > **Hardware:** Original Xiaomi **MI-R3G** with NAND and the matching Padavan partition layout only. Excludes MI-R3G v2, SPI variants and other routers. Release candidates for review. This community project is independent of Xiaomi, Padavan and qBittorrent.
 
+## [v1.0.0-rc.1](release/NOTES.md)
+
+[Component licenses and sources](NOTICES.md) · [SHA-256](release/SHA256SUMS) · [Build profiles](release/)
+
+Both variants include LPRng for print jobs and u2ec for compatible USB clients. These are separate services. Check printer compatibility before enabling either service.
+
 ## Choose a build
 
 | Variant | CPU setting | Evidence as of 14 December 2026 |
@@ -33,4 +39,4 @@ Start with **Standard**. The earlier 1100 MHz port-sync build worked on a develo
 
 ## Project status
 
-The [build notes](docs/BUILD.md) describe the pinned upstream tree, [qBittorrent build recipe](BUILD-MIPS.md) and remaining release checks. No public binary release is announced here. Keep backups, logs, credentials and torrent metadata out of public issues. Report the exact image hash, hardware revision, filesystem, steps to reproduce and redacted error message.
+The [build notes](docs/BUILD.md) describe the pinned upstream tree, [qBittorrent build recipe](BUILD-MIPS.md) and remaining release checks. Keep backups, logs, credentials and torrent metadata out of public issues. Report the exact image hash, hardware revision, filesystem, steps to reproduce and redacted error message.

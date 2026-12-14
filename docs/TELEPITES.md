@@ -29,8 +29,8 @@ Elsőként a **Standard** változatot használd. Ennél a rendszerindító beál
 Az alábbi PowerShell-parancsok a Standard tesztkiadást ellenőrzik. Abban a mappában futtasd őket, amelyben a TRX van.
 
 ```powershell
-$f = 'MI-R3G_bootloader-clock_qBittorrent-5.3.1_test.trx'
-$expected = '9fd4eb60564625f21ba5b657eb773d62fcf51efe7b03aaab5359fde000466f12'
+$f = 'MI-R3G-qBittorrent-5.3.1-standard-rc1.trx'
+$expected = 'cacc266c07887dbf1e91bf0144a3d377e5b03e84637e8bcd6de45a898044d672'
 (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $expected
 ```
 

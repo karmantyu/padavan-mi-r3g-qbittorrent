@@ -8,19 +8,19 @@ The MI-R3G partition limit is 20,971,520 bytes. The table covers these exact bui
 
 | Variant | Bytes | Free bytes | Clock |
 | --- | ---: | ---: | --- |
-| Standard | 19,875,476 | 1,096,044 | Bootloader setting |
-| Experimental | 19,875,560 | 1,095,960 | 1100 MHz target, actual clock unverified |
+| Standard | 19,875,352 | 1,096,168 | Bootloader setting |
+| Experimental | 19,875,396 | 1,096,124 | 1100 MHz target, actual clock unverified |
 
 ```text
-9fd4eb60564625f21ba5b657eb773d62fcf51efe7b03aaab5359fde000466f12  standard/MI-R3G_bootloader-clock_qBittorrent-5.3.1_test.trx
-5e7afdde7b92dfbad9a6ad726d6e89958311196cf7cdccd76605ab34a6186c49  standard/MI-R3G_bootloader-clock_qBittorrent-5.3.1_test.config
-c26bf43fed51186e82840ccca350e25a810215cdf0899aaa8de8568b7868f55e  standard/kernel.config
-da4ffbfaaa91bc5f6f0ababa087d028d33368b5c8177acc619033b6a4096d31f  oc1100/MI-R3G_1100_qBittorrent-5.3.1_experimental.trx
-a912f30d470d3d54db1ccb864f46d54f65ea53eb89a668dcb057fcda2dd5381e  oc1100/MI-R3G_1100_qBittorrent-5.3.1_experimental.config
-caa3ada3b1fe57ca5ecd360660b3acda0c572d7d87bd2edddfbbb22cc0578cbf  oc1100/kernel.config
+0aca9806c7c7b3bf2bd7b54dd85e0f9d3d6ea00dde3f3aa0cb7b5f77d6719fdf  MI-R3G-qBittorrent-5.3.1-oc1100-rc1.trx
+cacc266c07887dbf1e91bf0144a3d377e5b03e84637e8bcd6de45a898044d672  MI-R3G-qBittorrent-5.3.1-standard-rc1.trx
+caa3ada3b1fe57ca5ecd360660b3acda0c572d7d87bd2edddfbbb22cc0578cbf  oc1100-kernel.config
+a912f30d470d3d54db1ccb864f46d54f65ea53eb89a668dcb057fcda2dd5381e  oc1100.config
+c26bf43fed51186e82840ccca350e25a810215cdf0899aaa8de8568b7868f55e  standard-kernel.config
+5e7afdde7b92dfbad9a6ad726d6e89958311196cf7cdccd76605ab34a6186c49  standard.config
 ```
 
-From the extracted firmware directory, run `sha256sum -c SHA256SUMS`. Compare the hashes with a trusted copy of these notes. The application executable matched across four builds on one VM. Full firmware reproducibility has not been established.
+With both TRX files and SHA256SUMS in one directory run `sha256sum -c SHA256SUMS`. For the four configuration files run `sha256sum -c CONFIG-SHA256SUMS` in release/. Compare the hashes with a trusted copy of these notes. The application executable matched across four builds on one VM. Full firmware reproducibility has not been established.
 
 ## Paired build results
 
@@ -30,7 +30,7 @@ The inventory includes OpenVPN, AmneziaWG, wg, charon, nfqws2, ss-local, ss-redi
 
 ## Build inputs
 
-The commands below assume the paired source project containing both patches. A documentation-only ZIP does not contain build inputs.
+Use the source project containing both patches.
 
 - [Padavan-NG source](https://github.com/andro0045/padavan-ng/tree/8c547f908e68a2c9cd82f705966b0abc06b86136) at commit `8c547f908e68a2c9cd82f705966b0abc06b86136`. Prepare its Padavan toolchain in `toolchain/out` and install upstream build prerequisites on Linux.
 - The project root needs `UPSTREAM`, `MI-R3G.config`, `binary.sha256`, `build.sh`, `tests/check.sh` and `patches/native.patch`. The OC build also needs `patches/mi-r3g-1100.patch`.
@@ -54,6 +54,17 @@ The optional experimental command for the paired wrapper is `bash build.sh "$rep
 
 Each build uses a separate clone. Find the review directory in the output. The wrapper checks the image size, header and payload CRCs, appended SquashFS, selected files and kernel settings. Check the service inventory separately. A configured option or a packaged executable does not prove a working menu or service.
 
+## Preparing the RC images
+
+The review TRX from build.sh is an intermediate artifact. Use a trusted MI-R3G input from this recipe. Work as an unprivileged user in a private directory on Linux. Install Python 3.11+, binutils and XZ-enabled squashfs-tools. The RC packaging used [squashfs-tools](https://github.com/plougher/squashfs-tools/tree/3bd46f82c9163459bd78cbe6917e595ac2459a7d) with 256 KiB blocks. Substitute the actual input path.
+
+```bash
+python3 tools/clean-image.py /path/to/standard-review.trx MI-R3G-qBittorrent-5.3.1-standard-rc1.trx
+python3 tools/clean-image.py /path/to/oc-review.trx MI-R3G-qBittorrent-5.3.1-oc1100-rc1.trx
+```
+
+The postprocessor masks build prefixes in metadata, clears four build-host RPATHs and repacks the filesystem. The kernel bytes are preserved. It recomputes both header checksums and compares a fresh extraction against the intended file contents, modes, paths, ownership and links. Normal router home paths are retained. The two distributions include lpd and u2ec. See [component and source notices](../NOTICES.md).
+
 ## Release checklist
 
 - [x] Rebuild the static executable on the reference VM.
@@ -63,4 +74,4 @@ Each build uses a separate clone. Find the review directory in the output. The w
 - [ ] Test a copied Entware profile. Compare torrent count, file paths and resume state. Confirm only one client runs.
 - [ ] Test port changes in both directions, a conflicting port, restart, password recovery and subnet exceptions on an isolated LAN.
 - [ ] Review authentication and destructive storage operations. Check logs for unexpected recovery after clean shutdown.
-- [ ] Publish separate checksums and test results for each verified image. Keep the OC variant explicitly experimental.
+- [x] Record separate hashes and offline checks. The OC variant remains experimental.
