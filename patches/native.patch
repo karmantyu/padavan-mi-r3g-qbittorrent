@@ -1018,16 +1018,3 @@ index 0000000000000000000000000000000000000000..1a8e669c6d4a237eb7e4a553d8b44a7d
 +    panel.find('button,input,select').prop('disabled', true);
 +    refresh();
 +}(jQuery));
-diff --git a/trunk/vendors/Mediatek/Makefile b/trunk/vendors/Mediatek/Makefile
-index ae87079173d49788f963c814e5540df5a47b864e..9f6f8dd7503b30a4141be8cd9a847ed312489d62 100644
---- a/trunk/vendors/Mediatek/Makefile
-+++ b/trunk/vendors/Mediatek/Makefile
-@@ -144,7 +144,7 @@ romfs.post::
- 	[ -d $(IMAGEDIR) ] || mkdir -p $(IMAGEDIR)
- 	rm -f $(RAMDISK)
- 	rm -f $(KERNELZ).lzma
--	$(TOOLS_DIR)/mksquashfs_xz/mksquashfs $(ROMFSDIR) $(RAMDISK) -all-root -no-exports -noappend -nopad -noI -no-xattrs
-+	$(TOOLS_DIR)/mksquashfs_xz/mksquashfs $(ROMFSDIR) $(RAMDISK) -b 262144 -all-root -no-exports -noappend -nopad -noI -no-xattrs
- 
- modules.archive:
- 	###########CREATE MODULES ARCHIVE##########

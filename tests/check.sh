@@ -11,7 +11,7 @@ rev=$(cat UPSTREAM)
 # Only extract existing preimages. New files must be absent upstream.
 git -C "$base" ls-tree -r --name-only "$rev" -- "${files[@]}" > "$d/list"
 mapfile -t existing < "$d/list"
-[[ ${#existing[@]} == 9 ]]
+[[ ${#existing[@]} == 8 ]]
 git -C "$base" archive "$rev" -- "${existing[@]}" | tar -xf - -C "$d"
 cd "$d"
 git init -q
