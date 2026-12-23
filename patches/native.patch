@@ -769,7 +769,7 @@ index c5ec5b1157c69aa51b02cb3eba7746acce9b3600..ef138b5a7a6bfbef52945d085d50957b
  			system("/usr/bin/opt-start.sh &");
  	}
 diff --git a/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp b/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp
-index 86c7a6668d1da47207f4ac9d73b1b20643a57f07..e4141bdd12815bf5c5417e64ea613151b6f2972a 100644
+index 86c7a6668d1da47207f4ac9d73b1b20643a57f07..9ec57c787610a11c527f0df5a90a048ed429aeea 100644
 --- a/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp
 +++ b/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp
 @@ -799,6 +799,46 @@ function done_validating(action){
@@ -791,8 +791,8 @@ index 86c7a6668d1da47207f4ac9d73b1b20643a57f07..e4141bdd12815bf5c5417e64ea613151
 +<div id="qb_browser" style="display:none"><span id="qb_here"></span><br>
 +<select id="qb_child"></select> <button type="button" data-op="openfolder">Open</button>
 +<button type="button" data-op="parent">Up</button>
-+<button type="button" data-op="folder">Use this folder</button><br>
-+<input id="qb_newdir" placeholder="New folder name">
++<button type="button" data-op="folder" style="white-space:normal;word-break:break-all;max-width:100%">Save folder</button><br>
++<input id="qb_newdir" placeholder="New folder in current directory">
 +<button type="button" data-op="mkdir">Create and use folder</button></div></td></tr>
 +<tr id="qb_storage"><th>Internal profile storage (RWFS)</th><td>
 +<button type="button" data-op="mount">Retry mount</button>
@@ -821,17 +821,33 @@ index 86c7a6668d1da47207f4ac9d73b1b20643a57f07..e4141bdd12815bf5c5417e64ea613151
                                              <th colspan="3" style="background-color: #E3E3E3;"><#StorageAria#></th>
 diff --git a/trunk/user/www/n56u_ribbon_fixed/qbt-manager.js b/trunk/user/www/n56u_ribbon_fixed/qbt-manager.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..0347eca4faf0536852fce47ed2148f417f66038f
+index 0000000000000000000000000000000000000000..1a8e669c6d4a237eb7e4a553d8b44a7d08303133
 --- /dev/null
 +++ b/trunk/user/www/n56u_ribbon_fixed/qbt-manager.js
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,193 @@
 +(function ($) {
 +    var panel = $('#qbt_panel'), state = {};
 +    function request(op, value) {
 +        return $.ajax({type: 'POST', url: '/qbt.cgi', dataType: 'text',
 +            headers: {'X-Padavan-Qbt': '1'}, data: {op: op, value: value || ''}});
 +    }
-+    var path = '', generation = 0;
++    var path = '', drivePath = '', generation = 0;
++    var childList = $('#qb_child'), saveFolder = panel.find('[data-op="folder"]');
++    function selectedPath() {
++        var child = childList.val();
++        return child ? path + (path ? '2f' : '') + child : path;
++    }
++    function updateFolderTarget() {
++        var target = selectedPath();
++        saveFolder.text('Save ' + drivePath + '/' + decode(target));
++        panel.find('[data-op="openfolder"]').prop('disabled', !childList.val());
++        panel.find('[data-op="parent"]').prop('disabled', !path);
++    }
++    childList.change(updateFolderTarget);
++    $('#qb_drive').change(function () {
++        generation++;
++        $('#qb_browser').hide();
++    });
 +    function decode(hex) {
 +        try { return decodeURIComponent(hex.replace(/../g, function (x) { return '%' + x; })); }
 +        catch (e) { return '[unrecognized name]'; }
@@ -843,14 +859,18 @@ index 0000000000000000000000000000000000000000..0347eca4faf0536852fce47ed2148f41
 +    }
 +    function showFolders(next) {
 +        var g = ++generation, key = state.chosen;
++        $('#qb_browser').hide();
 +        request('list', key + ':' + next).done(function (r) {
 +            if (g !== generation || key !== state.chosen) return;
 +            var rows = r.trim().split('\n');
 +            if (rows.shift() !== 'OK') { alert('Folder is unavailable. Refresh drives.'); return; }
 +            path = next;
 +            $('#qb_here').text('/' + decode(path));
-+            var choices = $('#qb_child').empty();
++            var choices = childList.empty();
++            choices.append($('<option>').val('').text('Current folder'));
 +            rows.sort().forEach(function (name) { choices.append($('<option>').val(name).text(decode(name))); });
++            childList.val('');
++            updateFolderTarget();
 +            $('#qb_browser').show();
 +        }).fail(failed);
 +    }
@@ -862,9 +882,11 @@ index 0000000000000000000000000000000000000000..0347eca4faf0536852fce47ed2148f41
 +        var label = !status.rwfs ? 'Waiting for RWFS' : !status.usb ? 'Waiting for download drive' : running ? 'Running' : 'Stopped';
 +        var drives = $('#qb_drive').empty();
 +        drives.append($('<option>').val('').text('Select a writable USB drive'));
++        drivePath = '';
 +        $.each(status.volumes, function (_, row) {
 +            var fields = row.split('|'), key = fields.shift(), fs = fields.shift();
 +            var path = fields.join('|').replace(/\\([0-7]{3})/g, function (_, n) { return String.fromCharCode(parseInt(n, 8)); });
++            if (key === status.chosen) drivePath = path;
 +            drives.append($('<option>').val(key).text(path + ' (' + fs + ')'));
 +        });
 +        drives.val(status.usb ? status.chosen : '');
@@ -932,8 +954,7 @@ index 0000000000000000000000000000000000000000..0347eca4faf0536852fce47ed2148f41
 +            showFolders(''); return;
 +        }
 +        if (op === 'openfolder') {
-+            var child = $('#qb_child').val();
-+            if (child) showFolders(path + (path ? '2f' : '') + child);
++            if (childList.val()) showFolders(selectedPath());
 +            return;
 +        }
 +        if (op === 'parent') {
@@ -942,7 +963,7 @@ index 0000000000000000000000000000000000000000..0347eca4faf0536852fce47ed2148f41
 +            return;
 +        }
 +        if (op === 'folder' || op === 'mkdir') {
-+            var dest = path;
++            var dest = op === 'folder' ? selectedPath() : path;
 +            if (op === 'mkdir') {
 +                var name = $('#qb_newdir').val();
 +                if (!name || name === '.' || name === '..' || /[\/\x00-\x1f\x7f]/.test(name)) {
