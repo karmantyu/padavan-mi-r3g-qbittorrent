@@ -12,14 +12,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [standard, oc1100]
+        variant: ${{ fromJSON(contains(github.event.head_commit.message, '[standard-only]') && '["standard"]' || '["standard","oc1100"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends autoconf automake autopoint cmake bison build-essential flex gawk gettext git gperf libtool libtool-bin pkg-config fakeroot kmod cpio doxygen texinfo help2man libncurses-dev zlib1g-dev libsqlite3-dev gcc-multilib curl dos2unix unzip wget locales xxd libltdl-dev libgmp-dev libmpfr-dev libarchive-tools libblkid-dev squashfs-tools
+      - name: Install build tools
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=15 -o Acquire::http::Timeout=15 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=15 -o Acquire::http::Timeout=15 install -y --no-install-recommends autoconf automake autopoint cmake bison build-essential flex gawk gettext git gperf libtool libtool-bin pkg-config fakeroot kmod cpio doxygen texinfo help2man libncurses-dev zlib1g-dev libsqlite3-dev gcc-multilib curl dos2unix unzip wget locales xxd libltdl-dev libgmp-dev libmpfr-dev libarchive-tools libblkid-dev squashfs-tools
       - name: Fetch and verify inputs, build, inspect and package
         run: bash rc3.sh "${{ matrix.variant }}"
       - uses: actions/upload-artifact@v4
