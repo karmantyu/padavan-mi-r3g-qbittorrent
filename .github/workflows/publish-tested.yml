@@ -1,0 +1,36 @@
+name: Publish verified v1.0.0-rc.3
+on:
+  push:
+    branches: [release/v1.0.0-rc.3]
+    paths: ['.github/workflows/publish-tested.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'karmantyu/padavan-mi-r3g-qbittorrent'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the tested artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir upload
+          fetch() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$1.zip"
+            echo "$2  $1.zip" | sha256sum -c -
+            unzip -q "$1.zip" -d "$1"
+          }
+          fetch 17676755163 59b9628dd4f207bd07abed10109a5c624abf85ba6b91c5286e5000befd2a5775
+          fetch 17675728511 88fdfba6aef9f14a691ba7c15c193ca2a969e96d700dad0d5c05ea4cbfb263c9
+          cp 17676755163/*.trx 17675728511/*.trx release/SHA256SUMS upload/
+          (cd release && sha256sum -c CONFIG-SHA256SUMS)
+          zip -qr upload/MI-R3G-notices-and-configs.zip LICENSES NOTICES.md release/*.config release/CONFIG-SHA256SUMS docs UPSTREAM MI-R3G.config
+          (cd upload && test "$(ls *.trx | wc -l)" = 2 && sha256sum -c SHA256SUMS)
+          gh release create 'v1.0.0-rc.3' --draft --target "$GITHUB_SHA" --title 'MI-R3G · Padavan cb4e232 + qBittorrent 5.3.1 · v1.0.0-rc.3' --notes-file release/NOTES.md --prerelease upload/*
+          gh release edit 'v1.0.0-rc.3' --draft=false --prerelease
