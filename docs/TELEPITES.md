@@ -24,7 +24,11 @@ A mentéseket tartsd bizalmasan. A konfiguráció jelszóadatokat és egyéb sze
 
 ## 2. A firmware frissítése
 
+A [v1.0.0-rc.3 előzetes kiadás](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.3) mindkét változatát telepítette és működőképesnek találta a készítő. Egyes szolgáltatások tesztelése még hátravan.
+
 Elsőként a **Standard** változatot használd. Ennél a rendszerindító beállítása határozza meg az órajelet. Az 1100 MHz-es kiadás kísérleti, instabil működést vagy indítási hibát okozhat.
+
+A firmware-hez tartozó ellenőrzőösszegek a [SHA256SUMS](../release/SHA256SUMS) fájlban találhatók.
 
 Az alábbi PowerShell-parancsok a Standard tesztkiadást ellenőrzik. Abban a mappában futtasd őket, amelyben a TRX van.
 
@@ -52,7 +56,7 @@ Nyisd meg a router kezelőfelületét a saját LAN-címén. Frissíts a **Ctrl+F
 **Az Erase and format RWFS... törli a belső RWFS tartalmát**, az ott lévő Entware-rel és más alkalmazásokkal együtt. Hiányzó pendrive vagy sikertelen import miatt ne formázz. A **Create volume on empty RWFS** csak igazoltan üres RWFS esetén használható.
 
 1. Álló kliensnél kattints a **Refresh drives** gombra. A **Download drive** listából válaszd ki az írható USB-meghajtót, majd kattints a **Save drive** gombra.
-2. Az alapértelmezett mappa a meghajtó gyökerében lévő `down`. Másik mappához válaszd a **Browse folders** gombot. Az **Open** és az **Up** segítségével navigálhatsz. A kiválasztást a **Save** menti.
+2. Az alapértelmezett mappa a meghajtó gyökerében lévő `down`. Másik mappához válaszd a **Browse folders** gombot. Az **Open** és az **Up** segítségével navigálhatsz. A kijelölt mappát az **Open** megnyomása nélkül is mentheted. Ellenőrizd a **Save** gombon a teljes útvonalat, majd kattints rá. Az éppen megnyitott mappa mentéséhez válaszd a **Current folder** lehetőséget.
 3. Új mappához a **New folder name** mezőbe egy mappanevet írj. Kattints a **Create and use folder** gombra.
 
 A kezelő a csatolási útvonal alapján azonosítja a meghajtót. Lemezcsere után ellenőrizd, hogy a megfelelő eszközt választotta-e ki. Az új alapértelmezett mappa beállítása nem költözteti át a meglévő torrentek fájljait.

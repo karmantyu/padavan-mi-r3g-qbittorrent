@@ -22,7 +22,7 @@ For an existing native installation, stop the client and back up the entire `/mn
 
 ## 2. Upgrade Padavan
 
-Compare the exact image with the [Standard SHA-256](BUILD.md). If the hash differs, stop. In **Administration → Firmware Upgrade**, select the verified `.trx` file. Leave power and Ethernet connected through the reboot. If Padavan rejects the image, stop and check compatibility.
+Download the matching TRX from [v1.0.0-rc.3](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.3) and check its filename and SHA-256 against [SHA256SUMS](../release/SHA256SUMS). If the hash differs, stop. In **Administration → Firmware Upgrade**, select the verified `.trx` file. Leave power and Ethernet connected through the reboot. If Padavan rejects the image, stop and check compatibility.
 
 Reconnect at the router's LAN address. Refresh the browser with Ctrl+F5. Open **USB Application → Common Setting → qBittorrent (built into firmware)**. The direct page is `/Advanced_AiDisk_others.asp`.
 
@@ -31,7 +31,7 @@ Reconnect at the router's LAN address. Refresh the browser with Ctrl+F5. Open **
 - **Waiting for RWFS** means the internal profile volume is unavailable. Try **Retry mount**. Use **Create volume on empty RWFS** only on a confirmed empty partition. If you expect an existing profile, stop and inspect the mounts.
 - **Erase and format RWFS...** destroys the contents of the internal RWFS partition, potentially including Entware and other services. Never use it to troubleshoot a missing USB disk or an import error.
 - **Waiting for download drive** means the manager still needs the selected writable USB mount. With the client stopped, attach the disk, choose **Refresh drives**, select the correct **Download drive** and click **Save drive**.
-- The default folder is `down` on the saved drive. In **Browse folders**, navigate with **Open** and **Up**, then select **Save**. To create a directory, enter one name and click **Create and use folder**.
+- The default folder is `down` on the saved drive. In **Browse folders**, select a directory and verify the full path on **Save**. You can save the selection directly. Use **Open** and **Up** for navigation and **Current folder** for the directory being viewed. To create a directory, enter one name and click **Create and use folder**.
 
 The selection follows the mount path. Check it after replacing a drive. Changing the default folder does not move existing torrent data. The native firmware handles startup. Do not add a second boot command or an Entware installer for a fresh native installation.
 
