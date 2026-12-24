@@ -29,8 +29,8 @@ Elsőként a **Standard** változatot használd. Ennél a rendszerindító beál
 Az alábbi PowerShell-parancsok a Standard tesztkiadást ellenőrzik. Abban a mappában futtasd őket, amelyben a TRX van.
 
 ```powershell
-$f = 'MI-R3G-qBittorrent-5.3.1-standard-rc1.trx'
-$expected = 'cacc266c07887dbf1e91bf0144a3d377e5b03e84637e8bcd6de45a898044d672'
+$f = 'MI-R3G-qBittorrent-5.3.1-standard-rc3.trx'
+$expected = 'e62f955fb296d8867840633db3c90146e412d286e76df474f0ef79cf6cb9d935'
 (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $expected
 ```
 
@@ -52,7 +52,7 @@ Nyisd meg a router kezelőfelületét a saját LAN-címén. Frissíts a **Ctrl+F
 **Az Erase and format RWFS... törli a belső RWFS tartalmát**, az ott lévő Entware-rel és más alkalmazásokkal együtt. Hiányzó pendrive vagy sikertelen import miatt ne formázz. A **Create volume on empty RWFS** csak igazoltan üres RWFS esetén használható.
 
 1. Álló kliensnél kattints a **Refresh drives** gombra. A **Download drive** listából válaszd ki az írható USB-meghajtót, majd kattints a **Save drive** gombra.
-2. Az alapértelmezett mappa a meghajtó gyökerében lévő `down`. Másik mappához válaszd a **Browse folders** gombot. Az **Open** és az **Up** segítségével navigálhatsz. A kiválasztást a **Use this folder** menti.
+2. Az alapértelmezett mappa a meghajtó gyökerében lévő `down`. Másik mappához válaszd a **Browse folders** gombot. Az **Open** és az **Up** segítségével navigálhatsz. A kiválasztást a **Save** menti.
 3. Új mappához a **New folder name** mezőbe egy mappanevet írj. Kattints a **Create and use folder** gombra.
 
 A kezelő a csatolási útvonal alapján azonosítja a meghajtót. Lemezcsere után ellenőrizd, hogy a megfelelő eszközt választotta-e ki. Az új alapértelmezett mappa beállítása nem költözteti át a meglévő torrentek fájljait.
