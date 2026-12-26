@@ -1,0 +1,49 @@
+name: Publish tested MI-R3G RC4
+on:
+  push:
+    branches: [publish/rc4]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_REPO: karmantyu/padavan-mi-r3g-qbittorrent
+      GH_TOKEN: ${{ github.token }}
+      TAG: v1.0.0-rc.4
+      TARGET: 9317de7ad40e9f2de910105ee3de01c9ef661a4f
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9317de7ad40e9f2de910105ee3de01c9ef661a4f
+          persist-credentials: false
+      - name: Fetch the two original artifacts and check digests
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/actions/runs/51958593207 --jq .head_sha)" = 934d28af54310c266075e032934e5455c8c2b59f
+          mkdir assets
+          gh api repos/$GH_REPO/actions/artifacts/17916548696/zip > standard.zip
+          gh api repos/$GH_REPO/actions/artifacts/17917180252/zip > oc1100.zip
+          echo 'b85820e9eeb3e00ad19d8eaec1901572d5d78d5c2c9780af30cf33f38b80c38a  standard.zip' | sha256sum -c -
+          echo '38d8287a257df9c0f917131bd3d453a9b11e5fd2742d7be72ed20fbe3371362d  oc1100.zip' | sha256sum -c -
+          for v in standard oc1100; do
+            unzip -q "$v.zip" -d "$v"
+            (cd "$v" && sha256sum -c "$v-SHA256SUMS")
+            for f in "$v"/*.config; do cmp "$f" "release/$(basename "$f")"; done
+            cp "$v"/*.trx assets/
+          done
+          cp release/SHA256SUMS assets/
+          (cd assets && sha256sum -c SHA256SUMS)
+          git archive --format=zip -o assets/MI-R3G-notices-and-configs.zip HEAD LICENSES NOTICES.md release docs README.md UPSTREAM patches MI-R3G.config build.sh rc4.sh binary.sha256 tools tests build-qbt-mi.sh BUILD-MIPS.md
+          (cd assets && sha256sum * > ../manifest)
+      - name: Publish pre-release and verify public downloads
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --target "$TARGET" --prerelease --title "Xiaomi MI-R3G · Padavan cb4e232 + qBittorrent 5.3.1 · RC4" --notes-file release/NOTES.md assets/*
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '[.url,.isDraft,.isPrerelease,.assets[].name]'
+          test "$(gh api repos/$GH_REPO/git/ref/tags/$TAG --jq .object.sha)" = "$TARGET"
+          gh release download "$TAG" --dir fetched
+          (cd fetched && sha256sum -c ../manifest && sha256sum -c SHA256SUMS)
