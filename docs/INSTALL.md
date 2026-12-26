@@ -22,7 +22,7 @@ For an existing native installation, stop the client and back up the entire `/mn
 
 ## 2. Upgrade Padavan
 
-Download the matching TRX from [v1.0.0-rc.3](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.3) and check its filename and SHA-256 against [SHA256SUMS](../release/SHA256SUMS). If the hash differs, stop. In **Administration → Firmware Upgrade**, select the verified `.trx` file. Leave power and Ethernet connected through the reboot. If Padavan rejects the image, stop and check compatibility.
+Download the matching TRX from [v1.0.0-rc.4](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.4) and check its filename and SHA-256 against [SHA256SUMS](../release/SHA256SUMS). If the hash differs, stop. In **Administration → Firmware Upgrade**, select the verified `.trx` file. Leave power and Ethernet connected through the reboot. If Padavan rejects the image, stop and check compatibility.
 
 Reconnect at the router's LAN address. Refresh the browser with Ctrl+F5. Open **USB Application → Common Setting → qBittorrent (built into firmware)**. The direct page is `/Advanced_AiDisk_others.asp`.
 
@@ -75,3 +75,11 @@ netstat -lnt
 Look for writable USB mounts under `/media/`. If a port is busy, check for an older or test client. If an import fails, check free space, the old profile and special files such as a live IPC socket. Stop the old client cleanly. An import can copy successfully even if startup fails, so check the native profile before retrying. Do not delete the profile or format RWFS.
 
 To return to Entware, stop the native service, disable its automatic startup and verify the original profile and package are intact before starting the old service. Changes made after migration do not sync back.
+
+## RC4 on 256 MiB routers
+
+- New profiles use a 4 MiB disk queue, two simultaneous downloads and up to 100 peer connections. Existing native profiles retain their memory settings. Stop qBittorrent in **USB Application → Common Setting** to apply a preset. Entware import offers a separate checkbox.
+- The watchdog checks every 30 seconds. After an unexpected exit it waits for memory and writable storage and retries after 60, 180 and 600 seconds, with at most three attempts in 30 minutes. Use the Padavan **Stop** button to suspend recovery.
+- Diagnostics show memory, restarts and the last unexpected exit. The native log viewer filters common secrets. Review logs before sharing. Previous session output is volatile. Old Entware logs stay with the original profile.
+
+The maintainer reports successful initial operation. Long-term stability under memory pressure is still being evaluated.

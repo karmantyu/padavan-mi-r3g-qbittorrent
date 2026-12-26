@@ -24,7 +24,7 @@ A mentéseket tartsd bizalmasan. A konfiguráció jelszóadatokat és egyéb sze
 
 ## 2. A firmware frissítése
 
-A [v1.0.0-rc.3 előzetes kiadás](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.3) mindkét változatát telepítette és működőképesnek találta a készítő. Egyes szolgáltatások tesztelése még hátravan.
+A [v1.0.0-rc.4 előzetes kiadás](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.4) mindkét változatát telepítette és működőképesnek találta a készítő. Egyes szolgáltatások tesztelése még hátravan.
 
 Elsőként a **Standard** változatot használd. Ennél a rendszerindító beállítása határozza meg az órajelet. Az 1100 MHz-es kiadás kísérleti, instabil működést vagy indítási hibát okozhat.
 
@@ -33,8 +33,8 @@ A firmware-hez tartozó ellenőrzőösszegek a [SHA256SUMS](../release/SHA256SUM
 Az alábbi PowerShell-parancsok a Standard tesztkiadást ellenőrzik. Abban a mappában futtasd őket, amelyben a TRX van.
 
 ```powershell
-$f = 'MI-R3G-qBittorrent-5.3.1-standard-rc3.trx'
-$expected = 'e62f955fb296d8867840633db3c90146e412d286e76df474f0ef79cf6cb9d935'
+$f = 'MI-R3G-qBittorrent-5.3.1-standard-rc4.trx'
+$expected = '38cbbb1c693fcb1b503ee947051ac1fe3e948a00d040e4023602ef873603661f'
 (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $expected
 ```
 
@@ -106,3 +106,9 @@ netstat -lnt
 - **Foglalt port** esetén nézd meg, fut-e még a régi kliens vagy egy tesztpéldány.
 - **Sikertelen import** esetén ellenőrizd a helyet és a régi profilban lévő speciális fájlokat. A futó kliens `ipc-socket` fájlja szabályos leállításkor eltűnhet. A másolás akkor is sikerülhetett, ha az indítás hibát adott. Újabb import előtt ellenőrizd a natív profilt.
 - **Visszatérés Entware-re** előtt kapcsold ki a natív automatikus indulást, állítsd le a natív klienst, és ellenőrizd a régi csomagot és profilt. Az átvétel óta történt változások nem kerülnek vissza automatikusan.
+
+## RC4 és a 256 MiB-os profil
+
+Új telepítéskor a memóriatakarékos profil az alapértelmezett. Frissítéskor a meglévő natív profil memóriabeállításai megmaradnak. Másik profil alkalmazásához állítsd le a klienst a Padavan **USB Application → Common Setting** oldalán. Az Entware-importnál külön jelölőnégyzet szabályozza az optimalizálást.
+
+A watchdog 30 másodpercenként ellenőriz. Váratlan leállás után csak megfelelő memória és elérhető meghajtó mellett próbálkozik, félóránként legfeljebb háromszor. A Padavan **Stop** gombja leállítja az automatikus helyreállítást. A diagnosztikai naplót megosztás előtt ellenőrizd, mert a szűrés után is tartalmazhat személyes adatokat.
