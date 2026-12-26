@@ -37,10 +37,10 @@ index 13053290ad9a12b485ea4368f33c195e14b0c7f8..585c509f38df7bdbe3f71d83f82ca4e3
  		if (handler->input)
  			handler->input(file, conn_fp, clen, boundary);
 diff --git a/trunk/user/httpd/web_ex.c b/trunk/user/httpd/web_ex.c
-index 11c0835cd4e5699cf82b8464c5014ae654b99bfc..a3e5205dd0703b825ab6894c4ce8f106444aef37 100644
+index 11c0835..90703cd 100644
 --- a/trunk/user/httpd/web_ex.c
 +++ b/trunk/user/httpd/web_ex.c
-@@ -3807,6 +3807,47 @@ do_update_cgi(const char *url, FILE *stream)
+@@ -3807,6 +3807,50 @@ do_update_cgi(const char *url, FILE *stream)
  	}
  }
  
@@ -65,9 +65,11 @@ index 11c0835cd4e5699cf82b8464c5014ae654b99bfc..a3e5205dd0703b825ab6894c4ce8f106
 +        }
 +        return;
 +    }
-+    if (!strcmp(action, "status") || !strcmp(action, "secret")) {
++    if (!strcmp(action, "status") || !strcmp(action, "secret") || !strcmp(action, "log") || !strcmp(action, "previous")) {
 +		fp = popen(!strcmp(action, "status") ? "/usr/bin/qbt-manager.sh status" :
-+		           "/usr/bin/qbt-manager.sh secret", "r");
++		           !strcmp(action, "log") ? "/usr/bin/qbt-manager.sh log" :
++                   !strcmp(action, "previous") ? "/usr/bin/qbt-manager.sh previous" :
++                   "/usr/bin/qbt-manager.sh secret", "r");
 +		if (fp) {
 +			while (fgets(line, sizeof(line), fp))
 +				fputs(line, stream);
@@ -75,7 +77,8 @@ index 11c0835cd4e5699cf82b8464c5014ae654b99bfc..a3e5205dd0703b825ab6894c4ce8f106
 +		}
 +		return;
 +	}
-+	if (strcmp(action, "start") && strcmp(action, "stop") && strcmp(action, "port") &&
++	if (strcmp(action, "watch") && strcmp(action, "preset") && strcmp(action, "clearlogs") && strcmp(action, "nativelog") &&
++            strcmp(action, "start") && strcmp(action, "stop") && strcmp(action, "port") &&
 +	    strcmp(action, "auto") && strcmp(action, "import") && strcmp(action, "remove") &&
 +	    strcmp(action, "folder") && strcmp(action, "mkdir") && strcmp(action, "mount") &&
 +	    strcmp(action, "format") && strcmp(action, "initvol") && strcmp(action, "restart") && strcmp(action, "drive") && strcmp(action, "access") && strcmp(action, "recover"))
@@ -88,7 +91,7 @@ index 11c0835cd4e5699cf82b8464c5014ae654b99bfc..a3e5205dd0703b825ab6894c4ce8f106
  static void
  do_apply_cgi(const char *url, FILE *stream)
  {
-@@ -3975,6 +4016,7 @@ struct mime_handler mime_handlers[] = {
+@@ -3975,6 +4019,7 @@ struct mime_handler mime_handlers[] = {
  
  	/* no-cached POST objects */
  	{ "update.cgi*", "text/javascript", no_cache_IE, do_html_apply_post, do_update_cgi, 1 },
@@ -255,10 +258,10 @@ index 0000000000000000000000000000000000000000..8871330874533bea131296a7bfa4e6b0
 +}
 diff --git a/trunk/user/optware/qbt-manager.sh b/trunk/user/optware/qbt-manager.sh
 new file mode 100755
-index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b4be28456
+index 0000000..e3d7479
 --- /dev/null
 +++ b/trunk/user/optware/qbt-manager.sh
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,653 @@
 +#!/bin/sh
 +# Native qBittorrent on the MI-R3G. Only the files on RWFS are persistent.
 +PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -434,6 +437,7 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +    return 0
 +}
 +stop_exe() {
++    if [ "$1" = "$bin" ]; then rm -f "$state/armed"; fi
 +    identity=$(file_id "$1") || return 0
 +    for pid in $(pid_for "$1"); do
 +        [ "$(file_id "/proc/$pid/exe")" = "$identity" ] || continue
@@ -495,6 +499,116 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +        for(j=1;j<=4;j++) if(a[j]!~/^(0|[1-9][0-9]?[0-9]?)$/ || a[j]+0>255)exit 1
 +    }}'
 +}
++# RC4. Settings are written only while stopped, never on a running profile.
++tune() {
++    [ ! -s "${1%/*}/qBittorrent_new.conf" ] || return 1
++    awk -v mode="$2" -v logging="$3" '
++    function put(group, prefix, names, values,    n,i,k,v) {
++        n=split(names,k," "); split(values,v," ")
++        for(i=1;i<=n;i++) {
++            key=prefix "\\" k[i]
++            replace[group,key]=1
++            if (v[i]!="") lines[group]=lines[group] key "=" v[i] "\n"
++        }
++    }
++    BEGIN {
++        bt="[BitTorrent]"; app="[Application]"
++        if(mode!="custom") {
++            values="2 1 40 4 4194304 128 10 50 10 20 0 0 100 20 12 3 true 2 10 12 false"
++            if(mode=="balanced") values="3 1 64 8 8388608 256 10 50 15 30 0 0 150 30 16 4 true 3 15 18 false"
++            if(mode=="defaults") values=""
++            put(bt,"Session","AsyncIOThreadsCount HashingThreadsCount FilePoolSize CheckingMemUsageSize DiskQueueSize SendBufferWatermark SendBufferLowWatermark SendBufferWatermarkFactor ConnectionSpeed SocketBacklogSize SocketSendBufferSize SocketReceiveBufferSize MaxConnections MaxConnectionsPerTorrent MaxUploads MaxUploadsPerTorrent QueueingSystemEnabled MaxActiveDownloads MaxActiveUploads MaxActiveTorrents IgnoreSlowTorrentsForQueueing",values)
++        }
++        if(logging=="native") put(app,"FileLogger","Path Backup MaxSizeBytes DeleteOld Age AgeType","logs true 524288 true 3 0")
++    }
++    /^\[/ {s=$0;print;printf "%s",lines[s];seen[s]=1;next}
++    {k=substr($0,1,index($0,"=")-1);if(!replace[s,k]) print}
++    END {for(g in lines) if(!seen[g] && lines[g]!=""){print g;printf "%s",lines[g]}}
++    ' "$1" > "$1.rc4" && mv "$1.rc4" "$1"
++}
++log_mode() {
++    path=$(awk '/^\[/{a=($0=="[Application]")} a && index($0,"FileLogger\\Path=")==1 {print substr($0,17)}' "$1" | tr -d '"')
++    case "${path%/}" in ""|logs|"$legacy/data/logs"|"$profile/data/logs") echo native;; *) echo custom;; esac
++}
++logs=$profile/data/logs
++safe_logs() {
++    rwfs && [ -d "$logs" ] && [ ! -L "$profile" ] && [ ! -L "$profile/data" ] && [ ! -L "$logs" ]
++}
++trim_logs() (
++    safe_logs || exit 0
++    cd "$logs" || exit 1
++    # Leave the live log to qBittorrent. Prune numbered backups newest first.
++    sum=0
++    for f in $(ls -t qbittorrent.log qbittorrent.log.bak* 2>/dev/null); do
++        case "$f" in qbittorrent.log) ;; qbittorrent.log.bak*) case "${f#qbittorrent.log.bak}" in *[!0-9]*) continue;; esac;; *) continue;; esac
++        [ -f "$f" ] && [ ! -L "$f" ] || continue
++        size=$(stat -c %s "$f") || continue
++        sum=$((sum+size))
++        if [ "$f" != qbittorrent.log ] && [ "$sum" -gt 2097152 ]; then rm -f "$f"; fi
++    done
++)
++filtered() {
++    [ -f "$1" ] && [ ! -L "$1" ] || return 0
++    tail -c "$2" "$1" | awk 'NR==1 && skip {next} tolower($0) !~ /pass(word|key)|secret|token|cookie|authorization|credential|magnet:|:\/\// {print}' skip="$( [ "$(stat -c %s "$1")" -gt "$2" ] && echo 1 || echo 0 )"
++}
++uptime_s() { cut -d. -f1 /proc/uptime; }
++armed() { [ ! -e "$state/shutdown" ] && [ "$(cat "$state/armed" 2>/dev/null)" = "$1" ]; }
++memory_ok() {
++    awk '/^MemFree:/{f=$2} /^Cached:|^Buffers:/{c+=$2} /^Shmem:|^Dirty:|^Writeback:/{c-=$2}
++        END{exit !(f>=8192 && f+c>=65536)}' /proc/meminfo
++}
++sample() {
++    awk '/^VmRSS:/{r=$2} /^VmHWM:/{h=$2} END{if(r) print r " KiB RSS / " h " KiB peak"}' "/proc/$1/status"
++}
++monitor() (
++    while armed "$1"; do
++        sleep 30
++        armed "$1" || break
++        if [ "$(file_id "/proc/$1/exe")" = "$(file_id "$bin")" ]; then
++            sample "$1" > "$state/memory"
++            trim_logs
++            continue
++        fi
++        mkdir "$lock" 2>/dev/null || continue
++        if armed "$1"; then
++            reason="process exited"
++            if dmesg | grep -Eq "Killed process $1 [(]qbittorrent"; then reason="kernel OOM"; fi
++            code=$(cat "$state/exit.$1" 2>/dev/null)
++            echo "$(date '+%Y-%m-%d %H:%M:%S') $reason (PID $1, status ${code:-unknown})" > "$state/last"
++            rm -f "$state/exit.$1"
++            filtered "$state/session" 32768 > "$state/previous"
++            echo "$(uptime_s)" > "$state/since"
++            message "Unexpected exit. Check diagnostics."
++        fi
++        rmdir "$lock"
++        while armed "$1"; do
++            sleep 30
++            armed "$1" || break
++            "$0" retry "$1"
++        done
++        break
++    done
++)
++retry() {
++    armed "$1" && rwfs && usb && [ "$(get_pref watch)" != 0 ] || return 0
++    [ -z "$(pid_for "$bin")" ] || return 0
++    now=$(uptime_s)
++    touch "$state/tries"
++    awk -v t="$now" 't-$1<1800' "$state/tries" > "$state/recent" || return 1
++    mv "$state/recent" "$state/tries"
++    case "$(awk 'END{print NR+0}' "$state/tries")" in
++      0) delay=60;; 1) delay=180;; 2) delay=600;; *) message "Watchdog paused (3 attempts in 30 minutes)."; return 0;;
++    esac
++    since=$(cat "$state/since") || return 1
++    [ $((now-since)) -ge "$delay" ] || return 0
++    memory_ok || { message "Watchdog waiting for memory."; return 0; }
++    echo "$now" >> "$state/tries"
++    echo "$now" > "$state/since"
++    if start_at "$(port)"; then
++        echo x >> "$state/restarts"
++        message "Watchdog restarted qBittorrent."
++    fi
++}
 +start_at() {
 +    rwfs || { fail "Waiting for RWFS."; return 1; }
 +    usb || { fail "Waiting for download drive."; return 1; }
@@ -513,8 +627,15 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +    destination=$(folder_cmd path "$key:$encoded") || { fail "Selected download folder is unavailable."; return 1; }
 +    marker="$mount_name:$encoded"
 +    mkdir -p "$profile/config" || return 1
++    if [ ! -e "$conf" ]; then
++        touch "$profile/.fresh" && : > "$conf" && tune "$conf" optimized native && echo optimized > "$profile/.preset" || return 1
++    fi
++    if [ ! -f "$profile/.rc4" ] && [ ! -s "$profile/config/qBittorrent_new.conf" ]; then
++        if [ "$(log_mode "$conf")" = native ]; then tune "$conf" custom native || return 1; fi
++        touch "$profile/.rc4" || return 1
++    fi
 +    # Change the default for new torrents. Existing torrent resume files are untouched.
-+    if [ ! -f "$conf" ] || { { [ -n "$selected" ] || [ -n "$(get_pref folder)" ]; } && [ "$(cat "$profile/.download-mount" 2>/dev/null)" != "$marker" ]; }; then
++    if [ ! -f "$profile/.download-mount" ] && [ -f "$profile/.fresh" ] || { { [ -n "$selected" ] || [ -n "$(get_pref folder)" ]; } && [ "$(cat "$profile/.download-mount" 2>/dev/null)" != "$marker" ]; }; then
 +        [ -e "$conf" ] || : > "$conf" || return 1
 +        QB_PATH="$destination" awk '
 +            function entry(   s,i,c) {
@@ -535,15 +656,33 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +    elif [ ! -e "$profile/downloads" ]; then
 +        ln -s "$destination" "$profile/downloads" || return 1
 +    fi
-+    "$bin" --profile="$root" --webui-port="$1" --confirm-legal-notice </dev/null > "$state/session" 2>&1 &
-+    pid=$!
++    rm -f "$state/child"
++    (
++        trap - EXIT
++        "$bin" --profile="$root" --webui-port="$1" --confirm-legal-notice </dev/null > "$state/session" 2>&1 &
++        child=$!
++        echo "$child" > "$state/child.tmp" && mv "$state/child.tmp" "$state/child"
++        wait "$child"
++        code=$?
++        if armed "$child"; then echo "$code" > "$state/exit.$child"; fi
++    ) &
++    n=0
++    while [ ! -s "$state/child" ] && [ "$n" -lt 5 ]; do sleep 1; n=$((n+1)); done
++    pid=$(cat "$state/child") || return 1
 +    n=0
 +    while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 60 ]; do
-+        owns_port "$pid" "$1" && return 0
++        if owns_port "$pid" "$1"; then
++            rm -f "$state/manual-stop"
++            echo "$pid" > "$state/armed"
++            (trap - EXIT; monitor "$pid") </dev/null >/dev/null 2>&1 &
++            return 0
++        fi
 +        sleep 1
 +        n=$((n+1))
 +    done
++    prior=$(cat "$state/armed" 2>/dev/null)
 +    stop_exe "$bin"
++    if [ -n "$prior" ]; then echo "$prior" > "$state/armed"; fi
 +    fail "WebUI failed to start. Check the port and profile."
 +}
 +legacy_info() {
@@ -557,6 +696,13 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +    find "$legacy" -type f -name '*.torrent' | wc -l | awk '{print "torrents=" $1}'
 +}
 +status() {
++    echo "watch=$(get_pref watch)"
++    echo "preset=$(cat "$profile/.preset" 2>/dev/null)"
++    echo "last=$(cat "$state/last" 2>/dev/null)"
++    echo "restarts=$(awk "END{print NR}" "$state/restarts" 2>/dev/null)"
++    echo "logging=$(log_mode "$conf" 2>/dev/null)"
++    current=$(pid_for "$bin")
++    if [ -n "$current" ]; then echo "memory=$(sample "$current")"; elif [ -f "$state/armed" ]; then echo pending=1; fi
 +    echo "folder=$(folder_pref)"
 +    if ! rwfs && layout_ok; then
 +        dev=$(attached)
@@ -592,6 +738,8 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +    stage="$root/.import.$$"
 +    mkdir "$stage" || { stage=; fail "Cannot create import folder."; return 1; }
 +    used=$(du -sk "$legacy" | awk '{print $1}')
++    history=$(du -sk "$legacy/data/logs" 2>/dev/null | awk '{print $1}')
++    used=$((used-${history:-0}))
 +    free=$(df -Pk "$root" | awk 'END{print $4}')
 +    [ "$free" -gt "$((used+1024))" ] || { fail "Insufficient RWFS space."; return 1; }
 +    if listening "$(port)" && [ -z "$(pid_for "$bin")" ]; then
@@ -603,9 +751,19 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +        if [ -L "$legacy/$dir" ] || [ -n "$(find "$legacy/$dir" ! -type d ! -type f | head -1)" ]; then
 +            fail "Inspect special files or symbolic links in the source profile."; return 1
 +        fi
-+        cp -Rp "$legacy/$dir" "$stage/" || return 1
++        mkdir "$stage/$dir" || return 1
++        for item in "$legacy/$dir"/* "$legacy/$dir"/.[!.]* "$legacy/$dir"/..?*; do
++            [ -e "$item" ] || continue
++            [ "$item" != "$legacy/data/logs" ] || continue
++            cp -Rp "$item" "$stage/$dir/" || return 1
++        done
 +    done
 +    edit_conf "$stage/config/qBittorrent.conf" "$1" "$2" || return 1
++    logchoice=native
++    if [ "$keep_log" = 1 ]; then logchoice=$(log_mode "$stage/config/qBittorrent.conf"); fi
++    tune "$stage/config/qBittorrent.conf" "$preset" "$logchoice" || return 1
++    echo "$preset" > "$stage/.preset" || return 1
++    touch "$stage/.rc4" || return 1
 +    backup="$stage.previous"
 +    touch "$root/importing" || return 1
 +    if [ -d "$profile" ]; then mv "$profile" "$backup" || return 1; fi
@@ -620,6 +778,21 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +}
 +work_action() {
 +    case "$1" in
++      watch) save_pref watch "$2" ;;
++      preset|clearlogs|nativelog)
++        rwfs && [ -f "$conf" ] && [ -z "$(pid_for "$bin")" ] && [ ! -e "$state/armed" ] || return 1
++        case "$1" in
++          preset) tune "$conf" "$2" keep && echo "$2" > "$profile/.preset" ;;
++          nativelog) tune "$conf" custom native ;;
++          clearlogs)
++            if safe_logs; then
++                for f in "$logs/qbittorrent.log" "$logs"/qbittorrent.log.bak*; do
++                    case "${f#"$logs/qbittorrent.log.bak"}" in *[!0-9]*) [ "$f" = "$logs/qbittorrent.log" ] || continue;; esac
++                    [ ! -f "$f" ] || rm -f "$f" || return 1
++                done
++            fi
++            rm -f "$state/previous" "$state/session" ;;
++        esac ;;
 +      mount) attach_user || { fail "RWFS mount failed. Check the kernel log."; return 1; } ;;
 +      format) format_rwfs "$2" ;;
 +      initvol) init_empty ;;
@@ -628,6 +801,7 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +        if [ "$1" = mkdir ]; then folder_cmd mkdir "$2" || return 1; fi
 +        folder_cmd path "$2" >/dev/null && save_pref folder "$2" ;;
 +      boot)
++        [ ! -e "$state/manual-stop" ] && [ ! -e "$state/armed" ] || return 0
 +        attach_user || { fail "Waiting for RWFS."; return 1; }
 +        for key in mount folder port auto; do
 +            if [ ! -f "$root/manager/$key" ]; then
@@ -645,7 +819,9 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +        start_at "$(port)" ;;
 +      restart) stop_exe "$bin" && start_at "$(port)" ;;
 +      start) start_at "$(port)" ;;
-+      stop|detach|shutdown) stop_exe "$bin" ;;
++      stop|detach|shutdown)
++        if [ "$1" = stop ]; then touch "$state/manual-stop"; fi
++        stop_exe "$bin" && rm -f "$state/tries" ;;
 +      auto) save_pref auto "$2" ;;
 +      drive)
 +        [ -z "$(pid_for "$bin")" ] || { fail "Stop the native client before switching drives."; return 1; }
@@ -691,17 +867,31 @@ index 0000000000000000000000000000000000000000..2989dfe5faaad761a14bb2d83a7d623b
 +}
 +case "$1" in
 + status) status; exit ;;
++ log) if safe_logs; then filtered "$logs/qbittorrent.log" 524288; fi; exit 0 ;;
++ previous) filtered "$state/previous" 32768; exit 0 ;;
++ retry)
++    mkdir "$lock" 2>/dev/null || exit 0
++    trap 'rmdir "$lock"' EXIT
++    retry "$2"; exit ;;
++ preset) case "$2" in optimized|balanced|defaults|custom) ;; *) exit 1;; esac ;;
++ clearlogs|nativelog) ;;
 + list) folder_cmd list "$2"; exit ;;
 + folder|mkdir|format|mount|initvol) ;;
 +
 + secret) if [ -n "$(pid_for "$bin")" ] && [ -z "$(setting "$conf" Password_PBKDF2)" ]; then sed -n 's/^.*A temporary password is provided for this session: //p' "$state/session" | tail -1; fi; exit 0 ;;
-+ auto) case "$2" in 0|1) ;; *) exit 1;; esac ;;
++ watch|auto) case "$2" in 0|1) ;; *) exit 1;; esac ;;
 + port) case "$2" in ''|*[!0-9]*|0*|??????*) exit 1;; esac; [ "$2" -le 65535 ] || exit 1 ;;
 + import|recover|access)
 +    policy=${2%%:*}
 +    rest=${2#*:}
 +    password=${rest%%:*}
 +    replace=${rest#*:}
++    preset=custom
++    keep_log=0
++    if [ "$1" = import ]; then
++        case "$replace" in *:preserve) keep_log=1; replace=${replace%:preserve};; esac
++        case "$replace" in *:optimized) preset=optimized; replace=${replace%:optimized};; esac
++    fi
 +    valid_policy "$policy" || exit 1
 +    case "$password:$replace" in keep:new|reset:new|keep:replace|reset:replace) ;; *) exit 1;; esac
 +    ;;
@@ -769,10 +959,10 @@ index c5ec5b1157c69aa51b02cb3eba7746acce9b3600..ef138b5a7a6bfbef52945d085d50957b
  			system("/usr/bin/opt-start.sh &");
  	}
 diff --git a/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp b/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp
-index 86c7a6668d1da47207f4ac9d73b1b20643a57f07..9ec57c787610a11c527f0df5a90a048ed429aeea 100644
+index 86c7a66..eda116a 100644
 --- a/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp
 +++ b/trunk/user/www/n56u_ribbon_fixed/Advanced_AiDisk_others.asp
-@@ -799,6 +799,46 @@ function done_validating(action){
+@@ -799,6 +799,60 @@ function done_validating(action){
                                          </tr>
                                      </table>
  
@@ -811,7 +1001,21 @@ index 86c7a6668d1da47207f4ac9d73b1b20643a57f07..9ec57c787610a11c527f0df5a90a048e
 +<option value="keep">Keep Entware subnet settings</option><option value="edit">Use the subnets entered above</option></select>
 +<label><input type="checkbox" id="qb_reset"> Generate a new password on import</label>
 +<button type="button" data-op="import">Import settings and torrents</button>
-+<button type="button" data-op="remove">Remove Entware qBittorrent</button></td></tr>
++<button type="button" data-op="remove">Remove Entware qBittorrent</button>
++<label><input id="qb_optimize" type="checkbox" checked> Apply 256 MB profile on import</label>
++<label><input id="qb_keep_log" type="checkbox"> Preserve custom log path on import (verify separately)</label>
++</td></tr>
++<tr><th>Memory profile</th><td><select id="qb_preset"><option value="optimized">Memory optimized (256 MB)</option><option value="balanced">Balanced</option><option value="defaults">Original memory defaults</option><option value="custom">Custom (keep current values)</option></select>
++<button type="button" data-op="preset">Apply while stopped</button><div id="qb_applied"></div></td></tr>
++<tr><th>Watchdog</th><td><label><input type="checkbox" id="qb_watch"> Restart after unexpected exit</label>
++<div id="qb_memory"></div><div id="qb_last"></div><button type="button" data-op="rescan">Refresh status</button></td></tr>
++<tr><th>Diagnostics</th><td><div id="qb_logging"></div>
++<button type="button" data-op="nativelog">Use native logs</button>
++<button type="button" data-op="log">View log</button>
++<button type="button" data-op="download">Download filtered log</button>
++<button type="button" data-op="previous">Previous session</button>
++<button type="button" data-op="clearlogs">Clear logs</button>
++<pre id="qb_log" style="display:none;max-width:470px;max-height:240px;overflow:auto;white-space:pre-wrap"></pre></td></tr>
 +<tr><th>Last action</th><td id="qb_result" aria-live="polite"></td></tr>
 +</table>
 +                                    <script src="/qbt-manager.js"></script>
@@ -821,10 +1025,10 @@ index 86c7a6668d1da47207f4ac9d73b1b20643a57f07..9ec57c787610a11c527f0df5a90a048e
                                              <th colspan="3" style="background-color: #E3E3E3;"><#StorageAria#></th>
 diff --git a/trunk/user/www/n56u_ribbon_fixed/qbt-manager.js b/trunk/user/www/n56u_ribbon_fixed/qbt-manager.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..1a8e669c6d4a237eb7e4a553d8b44a7d08303133
+index 0000000..90b929a
 --- /dev/null
 +++ b/trunk/user/www/n56u_ribbon_fixed/qbt-manager.js
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,221 @@
 +(function ($) {
 +    var panel = $('#qbt_panel'), state = {};
 +    function request(op, value) {
@@ -908,9 +1112,16 @@ index 0000000000000000000000000000000000000000..1a8e669c6d4a237eb7e4a553d8b44a7d
 +        disable('browse', running || !status.usb);
 +        disable('drive', running || !status.volumes.length);
 +        drives.prop('disabled', running || !!status.busy || !status.volumes.length);
-+        disable('start', !ready || running); disable('stop', !running); disable('restart', !running || !ready);
++        disable('start', !ready || running); disable('stop', !running && !status.pending); disable('restart', !running || !ready);
 +        disable('import', !ready || !status.source); disable('remove', !status.imported || !status.legacy);
 +        disable('secret', !running); disable('recover', !ready || !status.profile); disable('access', !status.profile);
++        $('#qb_watch').prop('checked', status.watch !== '0');
++        $('#qb_memory').text((status.memory || 'Stopped') + ' | Restarts: ' + (status.restarts || '0'));
++        $('#qb_last').text('Last unexpected exit: ' + (status.last || 'none since boot'));
++        $('#qb_applied').text('Last preset: ' + (status.preset || 'custom') + '. Edit individual values in WebUI.');
++        $('#qb_logging').text(status.logging === 'custom' ? 'Custom path. Viewer shows native logs only.' : 'Native logs (filtered)');
++        $.each(['preset', 'nativelog', 'clearlogs'], function (_, op) { disable(op, running || status.pending || !status.profile); });
++        disable('watch', !status.rwfs);
 +        $('#qb_result').text(status.result || '');
 +    }
 +    function refresh() {
@@ -946,6 +1157,7 @@ index 0000000000000000000000000000000000000000..1a8e669c6d4a237eb7e4a553d8b44a7d
 +            refresh();
 +        }).fail(failed);
 +    }
++    $('#qb_watch').change(function () { run('watch', this.checked ? '1' : '0'); });
 +    $('#qb_auto').change(function () { run('auto', this.checked ? '1' : '0'); });
 +    panel.find('button').click(function () {
 +        var op = $(this).attr('data-op'), value = '', policy, reset = 'keep';
@@ -991,6 +1203,22 @@ index 0000000000000000000000000000000000000000..1a8e669c6d4a237eb7e4a553d8b44a7d
 +            }).fail(failed);
 +            return;
 +        }
++        if (op === 'log' || op === 'download' || op === 'previous') {
++            request(op === 'download' ? 'log' : op).done(function (r) {
++                if (op !== 'download' || !r) { $('#qb_log').text(r || 'No log entries available.').show(); return; }
++                var link = document.createElement('a');
++                link.href = URL.createObjectURL(new Blob([r], {type:'text/plain'}));
++                link.download = 'qbittorrent.log';
++                link.click();
++                setTimeout(function () { URL.revokeObjectURL(link.href); }, 5000);
++            }).fail(failed);
++            return;
++        }
++        if (op === 'clearlogs') {
++            if (!confirm('Delete native qBittorrent logs and previous session output?')) return;
++            $('#qb_log').empty().hide();
++        }
++        if (op === 'preset') value = $('#qb_preset').val();
 +        if (op === 'port') value = $('#qb_port').val();
 +        if (op === 'remove' && !confirm('Uninstall only the Entware qBittorrent package? Verify the native torrent list and paths first.')) return;
 +        if (op === 'import' || op === 'recover' || op === 'access') {
@@ -1012,6 +1240,10 @@ index 0000000000000000000000000000000000000000..1a8e669c6d4a237eb7e4a553d8b44a7d
 +            var bypass = policy === 'keep' ? (op === 'import' ? state.oldpolicy === 'true' && state.oldnets : state.policy === 'true' && state.nets) : policy !== 'off' && policy;
 +            if (bypass && !confirm('Devices in ' + bypass + ' can control qBittorrent without a WebUI password. Continue?')) return;
 +            value = policy + ':' + reset + ':' + (op === 'import' && state.profile ? 'replace' : 'new');
++        }
++        if (op === 'import') {
++            if ($('#qb_optimize').prop('checked')) value += ':optimized';
++            if ($('#qb_keep_log').prop('checked')) value += ':preserve';
 +        }
 +        run(op, value);
 +    });

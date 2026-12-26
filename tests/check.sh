@@ -19,6 +19,7 @@ git apply --check "$project/patches/native.patch"
 git apply "$project/patches/native.patch"
 m=trunk/user/optware/qbt-manager.sh
 sh -n "$m"
+sh "$project/tests/rc4.sh" "$m"
 gcc -std=gnu99 -Wall -fsyntax-only trunk/user/optware/qbt-folder.c
 if command -v node >/dev/null; then
     node --check trunk/user/www/n56u_ribbon_fixed/qbt-manager.js
