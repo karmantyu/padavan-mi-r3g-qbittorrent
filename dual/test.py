@@ -1,0 +1,95 @@
+"""Private temporary mounts, loopback-only peers and the actual MIPS CLI."""
+import os,subprocess as sp, tempfile, time, signal, base64, urllib.request, json
+from pathlib import Path
+root=Path.cwd()
+qemu=Path(os.environ.get("QEMU","/usr/bin/qemu-mipsel")).resolve()
+client=Path(os.environ.get("CLIENT","client/rqbit")).resolve()
+folder=Path(os.environ.get("FOLDER","qbt-folder.c"))
+with tempfile.TemporaryDirectory() as tmp:
+    t=Path(tmp); drive=t/'RQTEST'; slot=drive/'Folder á';slot.mkdir(parents=True)
+    s=t/'state'; r=t/'rwfs'; cmd=t/'manager'
+    mounts=t/'mounts'
+    mounts.write_text(f'/dev/sda1 {drive} vfat rw,noatime 0 0\nubi0:user /mnt/opt ubifs rw,noatime 0 0\n')
+    # The helper's /media prefix stays seven bytes in the original code.
+    (t/'folder.c').write_text(folder.read_text().replace('/proc/mounts',str(mounts)).replace('strncmp(argv[2], "/media/", 7)', '0').replace("strchr(argv[2]+7, '/')","0"))
+    sp.run(['gcc',t/'folder.c','-o',t/'folder'],check=True)
+    script=(root/'dual/rq-manager.sh').read_text().replace('#!/bin/sh','#!/bin/bash').replace('/proc/mounts',str(mounts)).replace('^\\/media\\/[^/]+$', '^\\/tmp\\/.+').replace('/mnt/opt/rqbit-native',str(r)).replace('/tmp/padavan-rqbit',str(s)).replace('/usr/bin/qbt-folder',str(t/'folder')).replace('/usr/bin/rq-manager.sh',str(cmd)).replace('/usr/bin/rqbit',str(qemu)).replace('nvram get lan_ipaddr','echo 127.0.0.1').replace('"$app" "$@"',f'"$app" "{client}" --disable-trackers --dht-bootstrap-addrs 127.0.0.1:16881 "$@"')
+    script=script.replace('/etc_ro/ca-certificates.crt',str(Path(os.environ.get('CERT','/etc/ssl/certs/ca-certificates.crt')).resolve()))
+
+    busy=str(root/'optroot/bin/busybox')
+    qbb=f"{qemu} -L {root}/optroot {busy}"
+    inner=t/'manager.sh'
+    wrappers=''.join(f'{ap}() {{ {qbb} {ap} "$@"; }}\n' for ap in ['grep','awk','sed','flock','md5sum','cut','head','stat','mknod','tail'])
+    inner.write_text(script.replace('set -f','set -f\n'+wrappers))
+    cmd.write_text(f'#!/bin/sh\nexec {qbb} sh {inner} "$@"\n');cmd.chmod(0o755)
+
+    def run(op,val='',bad=False):
+        a=sp.run([cmd,op,val],capture_output=True,timeout=18,text=True)
+        assert bool(a.returncode)==bad,(op,a.returncode,a.stdout,a.stderr)
+        return a.stdout
+    def status():
+        return dict(x.split('=',1) for x in run('status').splitlines() if '=' in x)
+    def wait(fn,secs=28):
+        for i in range(secs*4):
+            if fn():return
+            time.sleep(.25)
+        raise AssertionError(status())
+    def alive():return 'running' in status()
+    try:
+        st=status()
+        key=st['volume'].split('|')[0]
+        dest=slot.name.encode().hex()
+        assert dest in run('list',key+':')
+        assert not run('list',key+':2e2e',True)
+        settings=st['options'].split(':')
+        settings[:3]=['13030','14240','23379'];settings[12]='1';settings[14]='5';settings[18]='0';settings[21]='2'
+        v=key+':'+dest+':61646d696e::'+':'.join(settings)
+        run('save',v.replace('14240','13030'),True)
+        run('save',v)
+        assert status().get('ready')=='1'
+        run('boot');wait(alive)
+        run('save',v,True)
+        args=Path('/proc/'+(s/'pid').read_text().strip()+'/cmdline').read_bytes().split(b'\x00')
+        assert b'--fastresume' in args and b'--preallocate' not in args
+        assert args[args.index(b'--global-peer-limit')+1]==b'80'
+        assert args[args.index(b'--dht-port')+1]==b'23379'
+        assert str(slot).encode() in args
+        time.sleep(3)
+        def request(path):
+            cred=base64.b64encode(('admin:'+run('secret').strip()).encode()).decode()
+            req=urllib.request.Request('http://127.0.0.1:13030/'+path,headers={'Authorization':'Basic '+cred})
+            return urllib.request.urlopen(req,timeout=5).read()
+        try:
+            urllib.request.urlopen('http://127.0.0.1:13030/dht/stats',timeout=5)
+            raise AssertionError('missing authentication')
+        except urllib.error.HTTPError as ex:
+            assert ex.code==401
+        assert b'<html' in request('web/')
+        assert 'routing_table_size' in json.loads(request('dht/stats'))
+        print('Folder, validation, boot, login and WebUI OK',flush=True)
+        print(run('log')[-380:])
+        old=(s/'pid').read_text()
+        os.kill(int(old),signal.SIGKILL)
+        wait(lambda:alive() and (s/'pid').read_text()!=old)
+        print('Crash recovery OK',flush=True)
+        run('stop');wait(lambda:not alive())
+        run('boot');time.sleep(6)
+        assert not alive()
+        settings[8]='0'
+        settings[10]='0'
+        settings[11]='1'
+        password='tmp-check123!'
+        run('save',key+':'+dest+':61646d696e:'+password.encode().hex()+':'+':'.join(settings))
+        run('start');wait(alive);time.sleep(2)
+        assert not run('secret')
+        args=Path('/proc/'+(s/'pid').read_text().strip()+'/cmdline').read_bytes()
+        assert b'--disable-dht' in args and b'--preallocate' in args and b'--fastresume' not in args
+        assert password.encode() not in args and password not in run('log')
+        run('detach',str(drive));assert not alive()
+        run('boot');wait(alive);time.sleep(2)
+        run('shutdown');assert not alive()
+        print('Stop, remount, detach and shutdown OK')
+    finally:
+        if s.exists():
+            print(run('log')[-340:])
+            run('shutdown')

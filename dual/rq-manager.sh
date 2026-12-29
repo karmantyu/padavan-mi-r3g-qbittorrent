@@ -1,0 +1,262 @@
+#!/bin/sh
+# Padavan MI-R3G dual RC1. Trusted private USB volumes only.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+set -f
+s=/tmp/padavan-rqbit
+r=/mnt/opt/rqbit-native
+app=/usr/bin/rqbit
+folder=/usr/bin/qbt-folder
+self=/usr/bin/rq-manager.sh
+mkdir -p "$s" || exit 1
+defaults=3030:4240:23378:40:80:2:6:1:1:1:1:0:0:1:30:3:0:0:1:0:1:1:1:0
+note() { echo "$*" > "$s/result"; }
+rwfs() { awk '$2=="/mnt/opt" && $3=="ubifs" && $4~/^rw,/{ok=1} END{exit !ok}' /proc/mounts; }
+drives() {
+    awk '$1~/^\/dev\/sd[a-z]+[0-9]*$/ && $2~/^\/media\/[^/]+$/ && $4~/^rw,/{print $2,$3}' /proc/mounts
+}
+keyof() { printf '%s' "$1" | md5sum | cut -d' ' -f1; }
+resolve() {
+    [ "${#1}" = 32 ] || return 1
+    mp=$(drives | while read -r m f; do
+        if [ "$(keyof "$m")" = "$1" ]; then echo "$m"; break; fi
+    done)
+    [ -n "$mp" ] || return 1
+    drive=$(printf '%b' "$mp")
+}
+running() {
+    pid=$(cat "$s/pid" 2>/dev/null)
+    case "$pid" in ''|*[!0-9]*) return 1;; esac
+    [ "/proc/$pid/exe" -ef "$app" ]
+}
+lock() { exec 9>"$s/lock"; flock -x 9 || exit 1; }
+unlock() { flock -u 9 || exit 1; exec 9>&-; }
+load() {
+    key=; path=; user=61646d696e; pass=; opts=$defaults; token=
+    if rwfs && [ -f "$r/settings" ]; then
+        IFS=' ' read -r key path opts user pass token < "$r/settings" || return 1
+        [ "$path" != - ] || path=
+        [ "$pass" != - ] || pass=
+    fi
+}
+parse() {
+    echo "$opts" | awk -F: '
+    BEGIN{split("65535 65535 65535 200 512 4 32 4 1 1 1 1 1 1 600 10 1000000 1000000 1 1 1 2 4 1",max," ")}
+    NF!=24 {exit 1}
+    {for(i=1;i<=NF;i++) if($i !~ /^(0|[1-9][0-9]*)$/ || $i+0>max[i]+0 ||
+      (i<=3 && $i<1024) || ((i<=8 || i==16 || i==23) && !$i) || (i==15 && $i<5)) exit 1
+     if ($1==$2) exit 1}' || return 1
+    IFS=: read -r web tcp udp per global workers blocking init dht persist fast pre auto watch delay retries downrate uprate lsd upnp ipv4 level mb volatile <<END
+$opts
+END
+}
+hexstr() { printf '%b' "$(printf '%s' "$1" | sed 's/../\\x&/g')"; }
+valid_hex() { echo "$1" | grep -Eq '^([2-6][0-9a-f]|7[0-e])+$'; }
+choose() {
+    resolve "$key" || return 1
+    dest=$("$folder" path "$drive" "$path") || return 1
+    case "$dest" in "$drive"/.padavan-rqbit*) return 1;; esac
+    root="$drive/.padavan-rqbit"
+    slot="$root/$(keyof "$path")"
+    [ ! -L "$root" ] && [ ! -L "$slot" ]
+}
+ready() {
+    choose && [ -n "$token" ] && [ -f "$slot/id" ] && [ ! -L "$slot/id" ] &&
+      [ "$(cat "$slot/id")" = "$token" ]
+}
+save() {
+    rwfs && [ ! -L "$r" ] && mkdir -p "$r" || return 1
+    case "$1" in ''|*[!0-9a-f:]*) return 1;; esac
+    key=${1%%:*}; rest=${1#*:}; path=${rest%%:*}; rest=${rest#*:}
+    user=${rest%%:*}; rest=${rest#*:}; pw=${rest%%:*}; opts=${rest#*:}
+    parse && choose || return 1
+    valid_hex "$user" && [ "${#user}" -le 48 ] || return 1
+    echo "$(hexstr "$user")" | grep -Eq '^[A-Za-z0-9._-]+$' || return 1
+    case "$pw" in
+      '') ;;
+      0) pass= ;;
+      *) valid_hex "$pw" && [ "${#pw}" -ge 24 ] && [ "${#pw}" -le 96 ] || return 1
+         pass=$pw ;;
+    esac
+    mkdir -p "$slot" || return 1
+    if [ ! -e "$slot/id" ] && [ ! -L "$slot/id" ]; then
+        cat /proc/sys/kernel/random/uuid > "$slot/id" || return 1
+    fi
+    [ -f "$slot/id" ] && [ ! -L "$slot/id" ] || return 1
+    token=$(head -c 37 "$slot/id")
+    echo "$token" | grep -Eq '^[0-9a-f-]{36}$' && [ "${#token}" = 36 ] || return 1
+    printf '%s %s %s %s %s %s\n' "$key" "${path:--}" "$opts" "$user" "${pass:--}" "$token" > "$r/settings.new" &&
+        mv "$r/settings.new" "$r/settings"
+}
+status() {
+    echo "options=$opts"
+    echo "user=$user"
+    [ -z "$pass" ] || echo custom=1
+    echo "drive=$key"
+    echo "folder=$path"
+    echo "lan=$(nvram get lan_ipaddr)"
+    echo "result=$(cat "$s/result" 2>/dev/null)"
+    rwfs && echo rwfs=1
+    if running; then
+        echo running=1
+        awk '/^VmRSS:/{print "rss="$2}' "/proc/$pid/status"
+    fi
+    [ ! -e "$s/run" ] || echo armed=1
+    drives | while read -r m f; do printf 'volume=%s|%s|%s\n' "$(keyof "$m")" "$f" "$m"; done
+    ready && echo ready=1
+    return 0
+}
+# Do not keep peer statistics, tracker URLs, credentials or torrent names in logs.
+writer() {
+    cd "$slot" || return 1
+    for f in service.log service.old; do
+        [ ! -L "$f" ] && { [ ! -e "$f" ] || [ -f "$f" ]; } || return 1
+    done
+    awk -v limit="$((mb*1048576))" -v size="$(stat -c %s service.log 2>/dev/null)" '
+    /password|Authorization|passkey|https?:|magnet:|torrent name=|info_hash=|manage_peer|rqbit: \[[0-9]+\]/ {next}
+    {
+      line=substr($0,1,512)
+      if(size+length(line)+1>limit) {
+        close("service.log")
+        if(system("mv -f service.log service.old")!=0) exit 1
+        size=0
+      }
+      print line >> "service.log"
+      close("service.log")
+      size+=length(line)+1
+    }'
+}
+launch() {
+    rwfs && ready || { note "Waiting for saved USB drive and RWFS"; return 1; }
+    lan=$(nvram get lan_ipaddr)
+    case "$lan" in ''|0.*|*[!0-9.]*) note "LAN address missing"; return 1;; esac
+    for p in "$web" "$tcp"; do
+        if awk -v x="$(printf ':%04X' "$p")" '$4=="0A" && $2 ~ (x "$"){ok=1} END{exit !ok}' /proc/net/tcp; then
+            note "TCP port $p in use"; return 1
+        fi
+    done
+    export HOME="$slot" XDG_CONFIG_HOME="$slot/config" XDG_DATA_HOME="$slot/data" XDG_CACHE_HOME="$slot/cache" XDG_STATE_HOME="$slot/state" TMPDIR="$slot/tmp"
+    for dir in "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$TMPDIR"; do
+        [ ! -L "$dir" ] && mkdir -p "$dir" || return 1
+    done
+    export SSL_CERT_FILE=/etc_ro/ca-certificates.crt
+    case "$level" in 0) loglevel=error;; 1) loglevel=warn;; 2) loglevel=info;; esac
+    export RQBIT_LOG_LEVEL_CONSOLE="$loglevel"
+    set -- --http-api-listen-addr "$lan:$web" --listen-port "$tcp" --peer-limit "$per" --global-peer-limit "$global" --worker-threads "$workers" --max-blocking-threads "$blocking" --concurrent-init-limit "$init"
+    if [ "$dht" = 1 ]; then
+        set -- "$@" --dht-port "$udp"
+        [ "$persist" = 1 ] || set -- "$@" --disable-dht-persistence
+    else set -- "$@" --disable-dht; fi
+    [ "$ipv4" = 0 ] || set -- "$@" --ipv4-only
+    [ "$lsd" = 1 ] || set -- "$@" --disable-lsd
+    [ "$upnp" = 1 ] || set -- "$@" --disable-upnp-port-forward
+    [ "$pre" = 0 ] || set -- "$@" --preallocate
+    [ "$downrate" = 0 ] || set -- "$@" --ratelimit-download "$((downrate*1024))"
+    [ "$uprate" = 0 ] || set -- "$@" --ratelimit-upload "$((uprate*1024))"
+    set -- "$@" server start
+    if [ "$volatile" = 1 ]; then set -- "$@" --disable-persistence
+    elif [ "$fast" = 1 ]; then set -- "$@" --fastresume; fi
+    login=$(hexstr "$user")
+    if [ -n "$pass" ]; then pw=$(hexstr "$pass")
+    else
+        pw=$(openssl rand -hex 12) && [ "${#pw}" = 24 ] || return 1
+        echo "$pw" > "$s/secret" || return 1
+    fi
+    pipe="$s/log.$$"
+    rm -f "$pipe"
+    mknod "$pipe" p || return 1
+    writer 9>&- <"$pipe" &
+    output=$!
+    RQBIT_HTTP_BASIC_AUTH_USERPASS="$login:$pw" "$app" "$@" "$dest" >"$pipe" 2>&1 9>&- &
+    child=$!
+    echo "$child" > "$s/pid"
+    note "Started on $lan:$web"
+    return 0
+}
+armed() { [ "$(cat "$s/run" 2>/dev/null)" = "$gen" ] && [ ! -e "$s/shutdown" ]; }
+supervise() {
+    gen=$1
+    count=0
+    start=$(cut -d. -f1 /proc/uptime)
+    while :; do
+        lock
+        armed || exit 0
+        if ! launch; then rm -f "$s/run" "$s/secret"; exit 1; fi
+        unlock
+        wait "$child"; rc=$?
+        wait "$output"
+        rm -f "$pipe"
+        lock
+        armed || exit 0
+        rm -f "$s/pid" "$s/secret"
+        now=$(cut -d. -f1 /proc/uptime)
+        if [ "$((now-start))" -ge 600 ]; then count=0; start=$now; fi
+        if [ "$watch" != 1 ] || [ "$count" -ge "$retries" ] || ! ready; then
+            note "Exited ($rc). Automatic restart stopped."
+            rm -f "$s/run"; exit 0
+        fi
+        count=$((count+1))
+        note "Exited ($rc). Retry $count in $delay seconds."
+        unlock
+        sleep "$delay"
+    done
+}
+begin() {
+    [ ! -e "$s/run" ] && ! running && [ ! -e "$s/shutdown" ] || return 1
+    rwfs && ready || { note "Select an available USB folder"; return 1; }
+    gen=$(cat /proc/sys/kernel/random/uuid) && [ -n "$gen" ] || return 1
+    echo "$gen" > "$s/run" || return 1
+    rm -f "$s/manual"
+    note "Starting"
+    "$self" supervise "$gen" 9>&- </dev/null >/dev/null 2>&1 &
+}
+halt() {
+    rm -f "$s/run" "$s/secret"
+    if running; then
+        kill -TERM "$pid" || return 1
+        i=0
+        while running; do
+            [ "$i" -lt 12 ] || { note "Stop timed out"; return 1; }
+            sleep 1; i=$((i+1))
+        done
+    fi
+    rm -f "$s/pid"
+    note "Stopped"
+}
+case "$1" in
+    boot)
+        (
+            i=0
+            while [ "$i" -lt 40 ]; do
+                [ ! -e "$s/manual" ] && [ ! -e "$s/shutdown" ] && [ ! -e "$s/run" ] || exit
+                if rwfs; then
+                    load && parse && [ "$auto" = 1 ] || exit
+                    if ready; then "$self" autostart; exit; fi
+                fi
+                sleep 2; i=$((i+2))
+            done
+        ) </dev/null >/dev/null 2>&1 &
+        exit 0 ;;
+    supervise) load && parse && supervise "$2"; exit $? ;;
+    status) load && status; exit ;;
+    list) resolve "${2%%:*}" && "$folder" list "$drive" "${2#*:}"; exit ;;
+    secret) if running && [ -f "$s/secret" ]; then cat "$s/secret"; fi; exit 0 ;;
+    log) if load && ready && [ -f "$slot/service.log" ] && [ ! -L "$slot/service.log" ]; then tail -c 32768 "$slot/service.log"; fi; exit 0 ;;
+esac
+lock
+load || exit 1
+case "$1" in
+    save)
+        [ ! -e "$s/run" ] && ! running && save "$2" || exit 1
+        note "Saved";;
+    shutdown) touch "$s/shutdown"; halt ;;
+    detach)
+        if [ "$(keyof "$2")" = "$key" ] || [ "$(keyof "$(printf '%s' "$2" | sed 's/ /\\040/g')")" = "$key" ]; then halt; fi ;;
+    autostart) parse && [ "$auto" = 1 ] && [ ! -e "$s/manual" ] && begin ;;
+    start) parse && begin ;;
+    stop|restart)
+        touch "$s/manual"
+        (halt && { [ "$1" = stop ] || { parse && begin; }; }) </dev/null >/dev/null 2>&1 & ;;
+    *) exit 1 ;;
+esac
