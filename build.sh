@@ -20,6 +20,7 @@ git clone -q --local --no-checkout "$base" "$target"
 cd "$target"
 git checkout -q --detach "$rev"
 git apply "$project/patches/native.patch"
+python3 "$project/dual/prepare.py"
 cp "$project/MI-R3G.config" trunk/.config
 grep -qx 'CONFIG_FIRMWARE_PRODUCT_ID="MI-R3G"' trunk/.config
 if grep -E '^CONFIG_FIRMWARE_CPU_900MHZ=y' trunk/.config; then exit 1; fi
