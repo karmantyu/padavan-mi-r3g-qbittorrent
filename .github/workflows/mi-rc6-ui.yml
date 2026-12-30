@@ -1,0 +1,39 @@
+name: MI-R3G Dual RC6 - panel checks
+on:
+  push:
+    branches: ['build/mi-dual-rc6-ui*']
+    paths: ['dual/**', .github/workflows/mi-rc6-ui.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [standard]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52616492836
+          github-token: ${{ github.token }}
+          name: base-${{ matrix.variant }}
+          path: base
+      - name: Validate stage one and prepare browser and MIPS tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y squashfs-tools liblzma-dev qemu-user python3-venv
+          (cd base; sha256sum -c *SHA256SUMS)
+          unsquashfs -quiet -no-progress -o 1310720 -d optroot base/*.trx
+          sed -n '162,258p' patches/native.patch | sed -n 's/^+//p' > qbt-folder.c
+          sh -n dual/rq-manager.sh
+          for file in dual/*.js; do node --check "$file"; done
+          python3 -m venv .venv
+          .venv/bin/pip install -q playwright==1.51.0
+      - name: Test folder selection and save payload with Padavan jQuery
+        run: CHROME="$(command -v google-chrome)" .venv/bin/python dual/ui-test.py

@@ -29,6 +29,18 @@
         if (save) return agree(conflicts(qbPorts,options));
         rqPorts=options;warnings();
     };
+    var statusRow=$('#qb_status').closest('tr');
+    var runtime=$('<tr><th>Runtime</th><td></td></tr>').insertAfter(panel.find('[data-op="start"]').closest('tr'));
+    runtime.find('td').append($('#qb_memory'),$('#qb_last'));
+    var auto=$('#qb_auto'), startup=auto.closest('td'), watch=$('#qb_watch').closest('tr');
+    startup.prev().text('Startup');
+    startup.wrapInner('<label></label>').append($('#qb_watch').closest('label'));
+    statusRow.children('td').html('<span id="qb_status"></span> ').removeAttr('id').append(watch.find('button').detach());
+    watch.remove();
+    $('<div id="qb_restarts"></div>').insertAfter('#qb_memory');
+    $('#qb_port').closest('td').prev().text('Ports');
+    $('#qb_port').before('<span style="display:inline-block;width:155px">WebUI</span>');
+    $('#qb_open').attr('rel','noopener');
     var migration=$('#qb_legacy').closest('td');
     migration.wrapInner('<div id="qb_migration" style="display:none"></div>');
     $('<button type="button" aria-controls="qb_migration" aria-expanded="false">Show options</button>')
@@ -69,7 +81,9 @@
         disable('import', !ready || !status.source); disable('remove', !status.imported || !status.legacy);
         disable('secret', !running); disable('recover', !ready || !status.profile); disable('access', !status.profile);
         $('#qb_watch').prop('checked', status.watch !== '0');
-        $('#qb_memory').text((status.memory || 'Stopped') + ' | Restarts: ' + (status.restarts || '0'));
+        var m=/([0-9]+) KiB RSS \/ ([0-9]+) KiB peak/.exec(status.memory||'');
+        $('#qb_memory').text(m?'RSS: '+(m[1]/1024).toFixed(1)+' MiB · Peak: '+(m[2]/1024).toFixed(1)+' MiB':status.memory||'');
+        $('#qb_restarts').text('Watchdog restarts since boot: '+(status.restarts || '0'));
         $('#qb_last').text('Last unexpected exit: ' + (status.last || 'none since boot'));
         $('#qb_applied').text('Last preset: ' + (status.preset || 'custom') + '. Edit individual values in WebUI.');
         $('#qb_logging').text(status.logging === 'custom' ? 'Custom path. Viewer shows native logs only.' : 'Native logs (filtered)');

@@ -28,9 +28,9 @@ running() {
 lock() { exec 9>"$s/lock"; flock -x 9 || exit 1; }
 unlock() { flock -u 9 || exit 1; exec 9>&-; }
 load() {
-    key=; path=; user=61646d696e; pass=; opts=$defaults; token=
+    key=; path=; user=61646d696e; pass=; opts=$defaults; token=; bypass=
     if rwfs && [ -f "$r/settings" ]; then
-        IFS=' ' read -r key path opts user pass token < "$r/settings" || return 1
+        IFS=' ' read -r key path opts user pass token bypass < "$r/settings" || return 1
         [ "$key" != - ] || key=
         [ "$token" != - ] || token=
         # Upgrade the 24 RC1 fields in memory. Persist on explicit Save only.
@@ -65,6 +65,32 @@ ready() {
     choose && [ -n "$token" ] && [ -f "$slot/id" ] && [ ! -L "$slot/id" ] &&
       [ "$(cat "$slot/id")" = "$token" ]
 }
+# Accept one private subnet contained in the router LAN, or a single /32.
+# Recheck on each start in case the router has moved to another network.
+lan_range() {
+    awk -v ip="$(nvram get lan_ipaddr)" -v mask="$(nvram get lan_netmask)" -v wanted="$1" '
+    function number(s, a,i,x) {
+        if(split(s,a,"[.]")!=4)exit 1
+        for(i=1;i<=4;i++){
+            if(a[i]!~/^(0|[1-9][0-9]*)$/ || a[i]+0>255)exit 1
+            x=x*256+a[i]
+        }
+        return x
+    }
+    BEGIN {
+        a=number(ip); m=number(mask)
+        minbits=ip~/^10[.]/?8:ip~/^192[.]168[.]/?16:ip~/^172[.](1[6-9]|2[0-9]|3[01])[.]/?12:33
+        for(bits=minbits;bits<=32;bits++)if(4294967296-2^(32-bits)==m)break
+        if(bits>32)exit 1
+        size=2^(32-bits); net=int(a/size)*size
+        if(wanted!=""){
+            if(split(wanted,b,"/")!=2 || b[2]!~/^[1-9][0-9]?$/ || b[2]+0<bits || b[2]+0>32)exit 1
+            w=number(b[1]); subsize=2^(32-b[2])
+            if(w<net || w>=net+size || w%subsize!=0)exit 1
+            print wanted
+        } else printf "%d.%d.%d.%d/%d\n",int(net/16777216),int(net/65536)%256,int(net/256)%256,net%256,bits
+    }'
+}
 save() {
     rwfs && [ ! -L "$r" ] && mkdir -p "$r" || return 1
     case "$1" in ''|*[!0-9a-f:]*) return 1;; esac
@@ -81,7 +107,11 @@ save() {
     esac
     # 0 preserves the previous binding, even if its volume is currently absent.
     if [ "$newkey" = 0 ]; then
-        [ -z "$newpath" ] || return 1
+        bypass=
+        if [ -n "$newpath" ]; then
+            valid_hex "$newpath" && [ "${#newpath}" -le 36 ] || return 1
+            bypass=$(lan_range "$(hexstr "$newpath")") || return 1
+        fi
     else
         key=$newkey; path=$newpath
         choose && bind_folder || return 1
@@ -89,7 +119,7 @@ save() {
     persist_settings
 }
 persist_settings() {
-    printf '%s %s %s %s %s %s\n' "${key:--}" "${path:--}" "$opts" "$user" "${pass:--}" "${token:--}" > "$r/settings.new" &&
+    printf '%s %s %s %s %s %s\n' "${key:--}" "${path:--}" "$opts" "$user" "${pass:--}" "${token:--}${bypass:+ $bypass}" > "$r/settings.new" &&
         mv "$r/settings.new" "$r/settings"
 }
 bind_folder() {
@@ -154,6 +184,10 @@ status() {
     [ -z "$token" ] || echo bound=1
     echo "folder=$path"
     echo "lan=$(nvram get lan_ipaddr)"
+    echo "range=$(lan_range)"
+    if [ -n "$bypass" ]; then
+        if lan_range "$bypass" >/dev/null; then echo "bypass=$bypass"; else echo invalidnet=1; fi
+    fi
     echo "result=$(cat "$s/result" 2>/dev/null)"
     rwfs && echo rwfs=1
     echo "restarts=$(cat "$s/restarts" 2>/dev/null || echo 0)"
@@ -175,9 +209,7 @@ writer() {
         [ ! -L "$f" ] && { [ ! -e "$f" ] || [ -f "$f" ]; } || return 1
     done
     awk -v limit="$((mb*1048576))" -v size="$(stat -c %s service.log 2>/dev/null)" '
-    /password|Authorization|passkey|https?:|magnet:|torrent name=|info_hash=|manage_peer|rqbit: \[[0-9]+\]/ {next}
-    {
-      line=substr($0,1,512)
+    function emit(line) {
       if(size+length(line)+1>limit) {
         close("service.log")
         if(system("mv -f service.log service.old")!=0) exit 1
@@ -186,6 +218,17 @@ writer() {
       print line >> "service.log"
       close("service.log")
       size+=length(line)+1
+    }
+    function event(line) {emit(strftime("%Y-%m-%d %H:%M:%S") " " line)}
+    BEGIN {event("Starting rqbit")}
+    {gsub(/\033\[[0-9;]*m/,"")}
+    /^PADAVAN torrent [0-9]+ (added|download completed)$/ {event(substr($0,9));next}
+    /received signal 15/ {event("Stop requested");next}
+    tolower($0) ~ /password|authorization|passkey|https?:|magnet:|torrent name=|info_hash=|manage_peer|rqbit: \[[0-9]+\]|added torrent|will download/ {next}
+    {
+      emit(substr($0,1,512))
+    }
+    END {event("rqbit exited")
     }'
 }
 launch() {
@@ -209,6 +252,10 @@ launch() {
     for dir in "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$TMPDIR"; do
         [ ! -L "$dir" ] && mkdir -p "$dir" || return 1
     done
+    unset RQBIT_LAN_BYPASS
+    if [ -n "$bypass" ] && lan_range "$bypass" >/dev/null; then
+        export RQBIT_LAN_BYPASS="$lan:$web,$bypass"
+    fi
     export SSL_CERT_FILE=/etc_ro/ca-certificates.crt
     case "$level" in 0) loglevel=error;; 1) loglevel=warn;; 2) loglevel=info;; esac
     export RQBIT_LOG_LEVEL_CONSOLE="$loglevel"
@@ -326,7 +373,13 @@ case "$1" in
     status) load && status; exit ;;
     list) resolve "${2%%:*}" && "$folder" list "$drive" "${2#*:}"; exit ;;
     secret) if running && [ -f "$s/secret" ]; then cat "$s/secret"; fi; exit 0 ;;
-    log) if load && ready && [ -f "$slot/service.log" ] && [ ! -L "$slot/service.log" ]; then tail -c 32768 "$slot/service.log"; fi; exit 0 ;;
+    log)
+        file=service.log
+        [ "$2" != 1 ] || file=service.old
+        if load && ready && [ -f "$slot/$file" ] && [ ! -L "$slot/$file" ]; then
+            tail -c 32768 "$slot/$file" | awk '{gsub(/\033\[[0-9;]*m/,"");print}'
+        fi
+        exit 0 ;;
 esac
 lock
 load || exit 1

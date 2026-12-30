@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory() as tmp:
     script=(root/'dual/rq-manager.sh').read_text().replace('. /usr/bin/drive-lib.sh || exit 1',lib).replace('/proc/mounts',str(mounts)).replace('/mnt/opt/rqbit-native',str(r)).replace('/tmp/padavan-rqbit',str(s)).replace('/usr/bin/qbt-folder',str(t/'folder')).replace('/usr/bin/rq-manager.sh',str(cmd)).replace('/usr/bin/rqbit',str(qemu)).replace('nvram get lan_ipaddr','echo 127.0.0.1').replace('"$app" "$@"',f'"$app" "{client}" --disable-trackers --dht-bootstrap-addrs 127.0.0.1:16881 "$@"')
     script=script.replace('/etc_ro/ca-certificates.crt',str(Path(os.environ.get('CERT','/etc/ssl/certs/ca-certificates.crt')).resolve()))
 
+    # Simulate the LAN with loopback only. Keep the production private-range validation for other IPs.
+    script=script.replace('nvram get lan_netmask','echo 255.255.255.0').replace('minbits=ip~','minbits=ip=="127.0.0.1"?8:ip~')
     busy=str(root/'optroot/bin/busybox')
     qbb=f"{qemu} -L {root}/optroot {busy}"
     inner=t/'manager.sh'
@@ -147,6 +149,30 @@ if work_action port 8080; then exit 7; fi
         run('owns','13030')
         run('owns','14240')
         run('owns','13031',True)
+        # Exercise the actual embedded WebUI endpoint, anonymous logging, and a loopback transfer.
+        import hashlib
+        home=t/'seed';home.mkdir()
+        piece=os.urandom(65536)
+        (home/'test.bin').write_bytes(piece)
+        torrent=b'd4:infod6:lengthi65536e4:name8:test.bin12:piece lengthi65536e6:pieces20:'+hashlib.sha1(piece).digest()+b'ee'
+        env=dict(os.environ,HOME=str(home),XDG_DATA_HOME=str(home),XDG_CACHE_HOME=str(home),XDG_CONFIG_HOME=str(home),SSL_CERT_FILE=str(Path(os.environ["CERT"]).resolve()))
+        seed=sp.Popen([qemu,client,'--listen-port','14241','--http-api-listen-addr','127.0.0.1:13031','--disable-upnp-port-forward','--disable-trackers','--disable-lsd','--ipv4-only','--disable-dht','server','start',home],env=env,stdout=sp.DEVNULL,stderr=sp.STDOUT)
+        try:
+            time.sleep(2)
+            urllib.request.urlopen('http://127.0.0.1:13031/torrents?overwrite=true',torrent,timeout=5).read()
+            wait(lambda:json.load(urllib.request.urlopen('http://127.0.0.1:13031/torrents/0/stats/v1',timeout=5))['finished'])
+            auth=base64.b64encode(('admin:'+run('secret').strip()).encode()).decode()
+            req=urllib.request.Request('http://127.0.0.1:13030/torrents?initial_peers=127.0.0.1:14241',torrent,{'Authorization':'Basic '+auth})
+            urllib.request.urlopen(req,timeout=5).read()
+            wait(lambda:json.loads(request('torrents/0/stats/v1'))['finished'])
+            assert (slot/'test.bin').read_bytes()==piece
+            log=run('log')
+            assert 'torrent 0 added' in log and 'torrent 0 download completed' in log and '\x1b' not in log and 'test.bin' not in log, log[-500:]
+            print('MIPS transfer, byte comparison and filtered live event log OK')
+        finally:
+            seed.terminate()
+            try:seed.wait(timeout=4)
+            except sp.TimeoutExpired:seed.kill();seed.wait()
         print('Folder, validation, boot, login and WebUI OK',flush=True)
         print(run('log')[-380:])
         old=(s/'pid').read_text()
@@ -157,6 +183,28 @@ if work_action port 8080; then exit 7; fi
         run('stop');wait(lambda:not alive())
         run('boot');time.sleep(6)
         assert not alive()
+        def access(net):
+            return '0:'+net.encode().hex()+':61646d696e::'+':'.join(settings)
+        for net in ['0.0.0.0/0','127.0.1.0/24','127.0.0.0/16','127.0.0.5/24','127.0.0.0/33']:
+            run('save',access(net),True)
+        run('save',access('127.0.0.1/32'))
+        assert status().get('bypass')=='127.0.0.1/32'
+        run('start');wait(alive);time.sleep(2)
+        import http.client
+        def probe_http(src,headers):
+            c=http.client.HTTPConnection('127.0.0.1',13030,timeout=6,source_address=(src,0))
+            c.request('GET','/stats',headers=headers)
+            resp=c.getresponse();resp.read();c.close()
+            return resp.status
+        assert probe_http('127.0.0.1',{})==200
+        assert probe_http('127.0.0.2',{})==401
+        assert probe_http('127.0.0.1',{'Origin':'https://example.org'})==401
+        assert probe_http('127.0.0.1',{'Host':'example.org'})==401
+        assert probe_http('127.0.0.1',{'X-Forwarded-For':'127.0.0.1'})==401
+        assert probe_http('127.0.0.2',{'Authorization':'Basic '+base64.b64encode(('admin:'+run('secret').strip()).encode()).decode()})==200
+        run('stop');wait(lambda:not alive())
+        run('save',access(''))
+        print('Local subnet only, denied other address, origin, host and forwarded requests, fallback auth and Stop -> Start OK',flush=True)
         settings[24:27]=['1','128','256']
         settings[8]='0'
         settings[10]='0'
@@ -164,7 +212,7 @@ if work_action port 8080; then exit 7; fi
         password='tmp-check123!'
         run('save',key+':'+dest+':61646d696e:'+password.encode().hex()+':'+':'.join(settings))
         run('start');wait(alive);time.sleep(2)
-        assert not run('secret')
+        assert not run('secret') and probe_http('127.0.0.1',{})==401
         snap=status()
         assert snap['restarts']=='1' and 'Unexpected exit' in snap['last']
         assert 'routing_table_size' not in snap and snap.get('live_tcp')=='0',snap

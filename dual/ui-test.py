@@ -25,7 +25,12 @@ with sync_playwright() as pw:
     if path=='qbt.cgi':
         assert r.request.headers.get('x-padavan-qbt')=='1'
         args=parse_qs(r.request.post_data);op=args['op'][0]
-        if op=='rq_status':body='rwfs=1\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
+        if op=='rq_status':body='rwfs=1\nrange=192.168.0.0/24\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
+        elif op=='rq_secret':body='test-temporary'
+        elif op=='rq_stop':
+            state['running']='';body='accepted'
+        elif op=='rq_start':
+            state['running']='running=1\n';body='accepted'
         elif op=='port':
             state['qb']=args['value'][0];body='accepted'
         elif op=='status':body='port='+state.get('qb','9080')+'\npeerport=51413\nrwfs=1\nversion=5.3.1\nusb=1\nchosen='+key+'\nfolder='+b'down/qbittorrent'.hex()+'\n'+vol
@@ -47,7 +52,7 @@ with sync_playwright() as pw:
         return r.fulfill(body=body,content_type='text/plain')
     if path=='jquery.js':return r.fulfill(body=(root/path).read_bytes(),content_type='application/javascript')
     if path in ('storage3.js','qbt-manager.js'):return r.fulfill(body=(here/('storage.js' if path=='storage3.js' else path)).read_bytes(),content_type='application/javascript')
-    if path=='rq-manager5.js':return r.fulfill(body=(here/'rq-manager.js').read_bytes(),content_type='application/javascript')
+    if path=='rq-manager6.js':return r.fulfill(body=(here/'rq-manager.js').read_bytes(),content_type='application/javascript')
     if path.endswith('.css'):return r.fulfill(body=(root/'bootstrap/css'/path).read_bytes(),content_type='text/css')
     r.fulfill(body='<meta charset=utf-8><link href="/bootstrap.min.css" rel="stylesheet"><link href="/main.css" rel="stylesheet"><script src="/jquery.js"></script><script>var $j=jQuery.noConflict(),applied=0;function validForm(){return true;}function showLoading(){}'+handler+'</script><form name="form" style="width:725px"><input type=hidden name=action_mode><input type=hidden name=current_page><input type=hidden name=next_page>'+qb+(here/'panel.html').read_text()+'</form><script>document.form.submit=function(){applied++}</script><button id="apply" onclick="applyRule()">Apply</button>',content_type='text/html')
  p.route('**/*',serve)
@@ -61,7 +66,7 @@ with sync_playwright() as pw:
  p.reload()
  p.wait_for_function("document.getElementById('rq_0').value==='3300'")
  assert not p.locator('#rq_buffers').is_visible()
- assert not p.inner_text('#rq_result') and 'Stop rqbit to edit' not in p.inner_text('#rq_panel')
+ assert 'Save a drive' in p.inner_text('#rq_result') and 'Stop rqbit to edit' not in p.inner_text('#rq_panel')
  for client,title in [('qbt','qBittorrent'),('rq','rqbit 9.1.0')]:
     h=p.locator('#'+client+'_panel th').first
     assert h.inner_text()==title+' (built into firmware)'
@@ -156,4 +161,27 @@ with sync_playwright() as pw:
  assert '137' in p.inner_text('#rq_last') and '2' in p.inner_text('#rq_restarts')
  assert not errors,errors
  print('Bidirectional conflict warnings, Cancel, Save anyway, migration and runtime counters OK')
+ assert p.is_visible('#rq_secret') and p.is_enabled('#rq_secret')
+ p.click('#rq_secret')
+ assert prompts[-1]=='test-temporary'
+ for panel in ['qbt','rq']:
+    labels=p.locator('#'+panel+'_panel tr > th').all_inner_texts()
+    common=['Status','Service','Runtime','Startup','Download drive','Download folder','Ports','WebUI login','Diagnostics','Last action']
+    assert [l for l in labels if l in common]==common,labels
+ p.click('#rq_stop')
+ p.wait_for_function("!document.getElementById('rq_start').disabled")
+ assert not p.is_visible('#rq_secret')
+ p.uncheck('#rq_24')
+ p.select_option('#rq_access','edit')
+ assert p.input_value('#rq_nets')=='192.168.0.0/24'
+ p.click('#rq_start')
+ p.wait_for_function("document.getElementById('rq_status').textContent.startsWith('Running')")
+ assert sent[-1].startswith('0:'+b'192.168.0.0/24'.hex()+':') and sent[-1].endswith(':0:128:512:1')
+ assert p.is_enabled('#rq_secret')
+ state['running']+='custom=1\n'
+ p.reload()
+ p.wait_for_function("document.getElementById('rq_status').textContent.startsWith('Running')")
+ assert not p.is_visible('#rq_secret')
+ assert not errors,errors
+ print('Layout, temporary password, Start with pending edits and LAN opt-in OK')
  b.close()

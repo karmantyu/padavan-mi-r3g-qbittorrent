@@ -3,11 +3,20 @@
     background: #e0eff9; color: #134b70; border-left: 4px solid #087ab8;
     font-weight: bold; font-size: 15px; padding: 9px 12px;
 }
+#qbt_panel th:first-child, #rq_panel th:first-child {width:145px}
+#qbt_panel label, #rq_panel label {display:block;margin:3px 0}
+#qbt_panel input[type=checkbox], #rq_panel input[type=checkbox] {margin:0 5px 0 0;vertical-align:middle}
+#qbt_panel button, #rq_panel button {margin:2px 0}
+#qb_port, #rq_ports input {width:95px}
+#qb_nets, #rq_nets {width:180px}
+#rq_ports label, #rq_buf label {display:flex;align-items:center;flex-wrap:wrap}
+#rq_result, #qb_result {overflow-wrap:anywhere}
 </style>
 <table class="table" id="rq_panel">
 <tr><th colspan="2">rqbit 9.1.0 (built into firmware)</th></tr>
-<tr><th style="width:145px">Service</th><td><span id="rq_status">Loading...</span>
-<button type="button" id="rq_refresh">Refresh</button><br>
+<tr><th>Status</th><td><span id="rq_status">Loading...</span>
+<button type="button" id="rq_refresh">Refresh status</button></td></tr>
+<tr><th>Service</th><td>
 <button type="button" id="rq_start">Start</button>
 <button type="button" id="rq_stop">Stop</button>
 <button type="button" id="rq_restart">Restart</button>
@@ -16,6 +25,7 @@
 <div id="rq_memory"></div><div id="rq_peers"></div><div id="rq_dht"></div>
 <div id="rq_restarts"></div><div id="rq_last"></div>
 </td></tr>
+<tr><th>Startup</th><td id="rq_boot"></td></tr>
 <tr><th>Download drive</th><td><select id="rq_drive"></select>
 <button type="button" data-op="drive">Save drive</button>
 <button type="button" data-op="rescan">Refresh drives</button>
@@ -28,23 +38,28 @@
 <button type="button" data-op="folder" style="white-space:normal;word-break:break-all;max-width:100%">Save folder</button><br>
 <input id="rq_newdir" placeholder="New folder in current directory">
 <button type="button" data-op="mkdir">Create and use folder</button></div></td></tr>
-<tr><th>Startup</th><td id="rq_boot"></td></tr>
 <tr><th>Ports</th><td><div id="rq_ports"></div><div id="rq_conflicts" role="status" style="color:#963b18"></div></td></tr>
-<tr><th>Peer protocols</th><td id="rq_proto"></td></tr>
-<tr id="rq_buffers" style="display:none"><th>uTP buffers</th><td id="rq_buf"></td></tr>
 <tr><th>WebUI login</th><td>
+<div id="rq_policy"></div>
+<select id="rq_access" class="rq_edit"><option value="off">Require a password</option><option value="edit">Bypass login for LAN subnet</option></select>
+<input class="rq_edit" id="rq_nets" maxlength="18" placeholder="192.168.0.0/24" aria-label="Trusted IPv4 LAN subnet"><br>
 <input class="rq_edit" style="width:120px" id="rq_user" maxlength="24" autocomplete="off" aria-label="Username">
 <input class="rq_edit" style="width:220px" id="rq_pass" type="password" maxlength="48" autocomplete="new-password" placeholder="Leave blank to keep current">
-<div id="rq_policy"></div>
+
 <label><input class="rq_edit" type="checkbox" id="rq_random"> Generate password on each start</label>
+<button type="button" id="rq_apply_access" class="rq_edit" title="Saves all pending rqbit settings">Apply access settings</button>
 <button type="button" id="rq_secret">Show temporary password</button>
 </td></tr>
+<tr><th>Peer protocols</th><td id="rq_proto"></td></tr>
+<tr id="rq_buffers" style="display:none"><th>uTP buffers</th><td id="rq_buf"></td></tr>
 <tr><th>Options</th><td><button type="button" id="rq_toggle">Advanced settings</button>
 <div id="rq_advanced" style="display:none"></div></td></tr>
 <tr><th>Diagnostics</th><td>
+<div>USB service log (filtered)</div>
 <button type="button" id="rq_log">View log</button>
-<button type="button" id="rq_download">Download log</button>
+<button type="button" id="rq_download">Download filtered log</button>
+<button type="button" id="rq_previous">Previous log</button>
 <pre id="rq_text" style="display:none;max-width:460px;max-height:240px;overflow:auto;white-space:pre-wrap"></pre>
-<div id="rq_result" role="status" style="color:#963b18;font-weight:bold"></div>
-</td></tr></table>
-<script src="/rq-manager5.js"></script>
+</td></tr>
+<tr><th>Last action</th><td id="rq_result" role="status"></td></tr></table>
+<script src="/rq-manager6.js"></script>
