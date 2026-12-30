@@ -1,21 +1,23 @@
 <table class="table" id="rq_panel">
-<tr><th colspan="2">rqbit 9.1.0 &middot; Dual RC2</th></tr>
+<tr><th colspan="2">rqbit 9.1.0 &middot; Dual RC3</th></tr>
 <tr><th style="width:145px">Service</th><td><span id="rq_status">Loading...</span>
 <button type="button" id="rq_refresh">Refresh</button><br>
 <button type="button" id="rq_start">Start</button>
 <button type="button" id="rq_stop">Stop</button>
 <button type="button" id="rq_restart">Restart</button>
 <a id="rq_web" target="_blank" rel="noopener">Open WebUI</a></td></tr>
-<tr><th>Download folder</th><td>
-<select id="rq_drive" class="rq_edit"></select>
-<button type="button" id="rq_browse" class="rq_edit">Browse</button>
-<div id="rq_picker" style="display:none">
-<select id="rq_child" class="rq_edit"></select>
-<button type="button" id="rq_open" class="rq_edit">Open</button>
-<button type="button" id="rq_up" class="rq_edit">Up</button></div>
-<div id="rq_path" style="max-width:470px;word-break:break-all"></div>
-<div id="rq_hint"></div>Use a private USB drive. Each folder has its own USB session and logs.
+<tr><th>Download drive</th><td><select id="rq_drive"></select>
+<button type="button" data-op="drive">Save drive</button>
+<button type="button" data-op="rescan">Refresh drives</button>
 </td></tr>
+<tr><th>Download folder</th><td><span id="rq_dest"></span><br>
+<button type="button" data-op="browse">Browse folders</button>
+<div id="rq_browser" style="display:none"><span id="rq_here"></span><br>
+<select id="rq_child"></select> <button type="button" data-op="openfolder">Open</button>
+<button type="button" data-op="parent">Up</button>
+<button type="button" data-op="folder" style="white-space:normal;word-break:break-all;max-width:100%">Save folder</button><br>
+<input id="rq_newdir" placeholder="New folder in current directory">
+<button type="button" data-op="mkdir">Create and use folder</button></div></td></tr>
 <tr><th>Startup</th><td id="rq_boot"></td></tr>
 <tr><th>Ports</th><td id="rq_ports"></td></tr>
 <tr><th>Peer protocols</th><td id="rq_proto"></td></tr>
@@ -29,11 +31,11 @@
 </td></tr>
 <tr><th>Options</th><td><button type="button" id="rq_toggle">Advanced settings</button>
 <div id="rq_advanced" style="display:none"></div></td></tr>
-<tr><th>Save while stopped</th><td><button type="button" class="btn btn-primary rq_edit" style="max-width:460px;white-space:normal;word-break:break-all" id="rq_save">Save rqbit settings</button>
+<tr><th>Settings</th><td>Stop rqbit to edit. Use Apply below to save changes.
 <div id="rq_result" role="status"></div></td></tr>
 <tr><th>Diagnostics</th><td>
 <button type="button" id="rq_log">View log</button>
 <button type="button" id="rq_download">Download log</button>
 <pre id="rq_text" style="display:none;max-width:460px;max-height:240px;overflow:auto;white-space:pre-wrap"></pre>
 </td></tr></table>
-<script src="/rq-manager2.js"></script>
+<script src="/rq-manager3.js"></script>

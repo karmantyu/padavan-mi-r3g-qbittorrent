@@ -1,5 +1,5 @@
 #!/bin/sh
-# Padavan MI-R3G dual RC2. Trusted private USB volumes only.
+# Padavan MI-R3G dual RC3. Trusted private USB volumes only.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 umask 077
@@ -13,15 +13,10 @@ mkdir -p "$s" || exit 1
 defaults=3030:4240:23378:40:80:2:6:1:1:1:1:0:0:1:30:3:0:0:1:0:1:1:1:0:0:256:256:1
 note() { echo "$*" > "$s/result"; }
 rwfs() { awk '$2=="/mnt/opt" && $3=="ubifs" && $4~/^rw,/{ok=1} END{exit !ok}' /proc/mounts; }
-drives() {
-    awk '$1~/^\/dev\/sd[a-z]+[0-9]*$/ && $2~/^\/media\/[^/]+$/ && $4~/^rw,/{print $2,$3}' /proc/mounts
-}
-keyof() { printf '%s' "$1" | md5sum | cut -d' ' -f1; }
+. /usr/bin/drive-lib.sh || exit 1
 resolve() {
     [ "${#1}" = 32 ] || return 1
-    mp=$(drives | while read -r m f; do
-        if [ "$(keyof "$m")" = "$1" ]; then echo "$m"; break; fi
-    done)
+    mp=$(resolve_drive "$1")
     [ -n "$mp" ] || return 1
     drive=$(printf '%b' "$mp")
 }
@@ -63,7 +58,7 @@ choose() {
     dest=$("$folder" path "$drive" "$path") || return 1
     case "$dest" in "$drive"/.padavan-rqbit*) return 1;; esac
     root="$drive/.padavan-rqbit"
-    slot="$root/$(keyof "$path")"
+    slot="$root/$(drive_key "$path")"
     [ ! -L "$root" ] && [ ! -L "$slot" ]
 }
 ready() {
@@ -91,6 +86,9 @@ save() {
         key=$newkey; path=$newpath
         choose && bind_folder || return 1
     fi
+    persist_settings
+}
+persist_settings() {
     printf '%s %s %s %s %s %s\n' "${key:--}" "${path:--}" "$opts" "$user" "${pass:--}" "${token:--}" > "$r/settings.new" &&
         mv "$r/settings.new" "$r/settings"
 }
@@ -103,11 +101,30 @@ bind_folder() {
     token=$(head -c 37 "$slot/id")
     echo "$token" | grep -Eq '^[0-9a-f-]{36}$' && [ "${#token}" = 36 ] || return 1
 }
+location_save() {
+    rwfs && [ ! -L "$r" ] && mkdir -p "$r" || return 1
+    op=${1%%:*}; rest=${1#*:}; disk=${rest%%:*}; desthex=${rest#*:}
+    [ "$rest" != "$desthex" ] && resolve "$disk" || return 1
+    case "$op" in
+      d)
+        [ -z "$desthex" ] || return 1
+        if [ "$disk" != "$key" ]; then key=$disk; path=; token=; fi ;;
+      f|c)
+        [ "$disk" = "$key" ] || return 1
+        path=$desthex
+        case "$path" in 2e7061646176616e2d7271626974*) return 1;; esac
+        if [ "$op" = c ]; then "$folder" mkdir "$drive" "$path" || return 1; fi
+        choose && bind_folder || return 1 ;;
+      *) return 1 ;;
+    esac
+    persist_settings
+}
 status() {
     echo "options=$opts"
     echo "user=$user"
     [ -z "$pass" ] || echo custom=1
     echo "drive=$key"
+    [ -z "$token" ] || echo bound=1
     echo "folder=$path"
     echo "lan=$(nvram get lan_ipaddr)"
     echo "result=$(cat "$s/result" 2>/dev/null)"
@@ -117,7 +134,7 @@ status() {
         awk '/^VmRSS:/{print "rss="$2}' "/proc/$pid/status"
     fi
     [ ! -e "$s/run" ] || echo armed=1
-    drives | while read -r m f; do printf 'volume=%s|%s|%s\n' "$(keyof "$m")" "$f" "$m"; done
+    drives | while read -r m f; do printf 'volume=%s|%s|%s\n' "$(drive_key "$m")" "$f" "$m"; done
     ready && echo ready=1
     return 0
 }
@@ -274,12 +291,15 @@ esac
 lock
 load || exit 1
 case "$1" in
+    folder)
+        [ ! -e "$s/run" ] && ! running && location_save "$2" || exit 1
+        case "$2" in d:*) note "Drive saved";; *) note "Folder saved";; esac ;;
     save)
         [ ! -e "$s/run" ] && ! running && save "$2" || exit 1
         note "Saved";;
     shutdown) touch "$s/shutdown"; halt ;;
     detach)
-        if [ "$(keyof "$2")" = "$key" ] || [ "$(keyof "$(printf '%s' "$2" | sed 's/ /\\040/g')")" = "$key" ]; then halt; fi ;;
+        if [ "$(drive_key "$2")" = "$key" ] || [ "$(drive_key "$(printf '%s' "$2" | sed 's/ /\\040/g')")" = "$key" ]; then halt; fi ;;
     autostart) parse && [ "$auto" = 1 ] && [ ! -e "$s/manual" ] && begin ;;
     start) parse && begin ;;
     stop|restart)

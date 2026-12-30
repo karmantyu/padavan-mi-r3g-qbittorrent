@@ -1,6 +1,6 @@
-# MI-R3G Dual RC2 – experimental build
+# MI-R3G Dual RC3 – experimental build
 
-Use only the two Dual RC2 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
+Use only the two Dual RC3 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
 
 1. The kernel workflow builds both clock variants with the original RC4 configuration, changing the SquashFS fragment count to three. It extends the existing local administrator POST handler and builds the rqbit CLI with embedded WebUI in parallel.
 2. The packaging workflow consumes the pinned run's artifacts, verifies checksums, runs QEMU service tests with the MI-R3G BusyBox shell and isolated mounts and exercises the panel with the firmware's jQuery and simulated HTTP responses. The XZ encoder adapter runs only on the build host. The rebuilt kernel is retained. The final image uses 1 MiB SquashFS blocks. The build compares all unpacked entries and enforces the 20 MiB limit, uImage CRCs and original qBittorrent binary.
@@ -15,3 +15,7 @@ Save settings while stopped. Autostart defaults off. Watchdog retries after proc
 ## RC2 updates
 
 The client workflow builds the patched CLI. Packaging uses the exact same Standard and OC kernels and base images as Dual RC1 (run 52616492836). The Apply handler waits for rqbit save confirmation before allowing Padavan to submit. Stopped clients can save settings to RWFS without USB. This keeps the previous volume binding, including when a drive is offline. The original 24-field settings load with TCP on, experimental uTP off, and 256 KiB RX and maximum TX per stream (initial TX 32 KiB). Choose 64, 128, 256, 512 or 1024 KiB per direction. The shared uTP socket requests at most 1 MiB from the OS. Use distinct UDP ports for peer traffic and DHT whenever both are enabled. Stop before changing settings, then start again. The new manager reads RC1 settings. Back up the entire RC1 settings file before upgrading as older launchers cannot parse the extended format.
+
+## RC3 shared drive and folder selection
+
+The two panels share storage3.js, the original qBittorrent drive enumeration and resolution in drive-lib.sh, and qbt-folder for directory operations. Profiles and mount selections stay separate. Save drive, then Browse folders. Save a highlighted folder directly, or use Open for deeper navigation. A new drive needs explicit folder selection to start rqbit. The bottom Apply button saves general rqbit settings. Changing drives and refreshing the folder browser preserve unsaved form edits. The regression test exercises BusyBox awk with literal /media/Transcend and /media/RQTEST paths before simulating writable test directories. Kernels and both client executables match Dual RC2.

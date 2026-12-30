@@ -1,5 +1,5 @@
 (function ($) {
-    var panel=$('#rq_panel'), saved={}, path='', seq=0, dirty=false, busy=false, saving=false, browsing=false;
+    var panel=$('#rq_panel'), saved={}, seq=0, dirty=false, busy=false, saving=false, browsing=false;
     var labels=['WebUI','Peer TCP / uTP','DHT UDP','Peers per torrent','Global peer limit','Worker threads','Blocking threads','Concurrent initializations','DHT','Save DHT state','Fast Resume (experimental)','Pre-allocate download files','Start automatically after USB and RWFS mount','Watchdog','Retry delay (seconds)','Retries per 10 minutes','Download KiB/s (0 = unlimited)','Upload KiB/s (0 = unlimited)','Local peer discovery','UPnP port forwarding','IPv4 only','Log level','Log size in MiB (one backup)','Disable torrent persistence','Enable uTP (experimental)','Receive KiB','Send maximum KiB','Enable TCP'];
     var max=[65535,65535,65535,200,512,4,32,4,1,1,1,1,1,1,600,10,1000000,1000000,1,1,1,2,4,1,1,1024,1024,1];
     function el(k){return $('#rq_'+k);}
@@ -20,62 +20,53 @@
     function msg(x){el('result').text(x);}
     function fail(){msg('Request failed. Check administrator login and USB status.');}
     function post(op,value){return $.ajax({type:'POST',url:'/qbt.cgi',dataType:'text',headers:{'X-Padavan-Qbt':'1'},data:{op:'rq_'+op,value:value||''}}).fail(fail);}
-    function pick(){var c=el('child').val();return c?path+(path?'2f':'')+c:path;}
+    function storageRun(op,value){
+        if(busy||saving||browsing)return;
+        browsing=true; ++seq;
+        panel.find('.storage-op').prop('disabled',true);
+        el('drive').prop('disabled',true);
+        target();
+        post('folder',op==='drive'?'d:'+value+':':(op==='mkdir'?'c:':'f:')+value)
+          .done(function(x){
+              if($.trim(x)!=='accepted'){storage(saved,busy||!saved.rwfs);msg('Save failed. Check the drive and folder.');return;}
+              refresh(true);
+          }).fail(function(){storage(saved,busy||!saved.rwfs);})
+          .always(function(){browsing=false;target();});
+    }
+    var storage=window.padavanStorage($,panel,'rq',post,storageRun,function(){refresh(true);},fail);
     function target(){
-        var v=el('drive').find(':selected').data('root'), full=v?v+'/'+decode(pick()):'';
-        el('path').text(full); el('save').text(full?'Save rqbit settings · Download to '+full:'Save rqbit settings');
-        el('save').prop('disabled',busy||saving||browsing||!saved.rwfs);
-        el('hint').text(full?'':(saved.drive?'Saved location will be kept. ':'')+(el('drive').children().length===1?'No writable USB drive. Connect one and click Refresh.':'Choose a drive or click Browse to select a folder.'));
         el(25).add(el(26)).prop('disabled',busy||saving||!el(24).prop('checked'));
-        el('open').prop('disabled',busy||!el('child').val());el('up').prop('disabled',busy||!path);
         el('start').prop('disabled',busy||dirty||saving||browsing||!saved.ready);
     }
-    function browse(next){
-        if(!el('drive').val()){
-            var dr=el('drive');
-            if(dr.children().length!==2){dr.focus();msg(dr.children().length===1?'No writable USB drive. Connect it and click Refresh.':'Choose a drive from the list first.');return;}
-            dr.val(dr.children().last().val()).change();
-        }
-        browsing=true;target();
-        var id=++seq;
-        post('list',el('drive').val()+':'+next).done(function(x){
-            if(id!==seq)return;
-            var rows=$.trim(x).split('\n');
-            if(rows.shift()!=='OK'){msg('Cannot open this USB folder.');return;}
-            var c=el('child').empty().append($('<option>').val('').text('Current folder'));
-            $.each(rows.sort(),function(_,n){if(n && decode(n)!=='.padavan-rqbit')c.append($('<option>').val(n).text(decode(n)));});
-            path=next;dirty=true;el('picker').show();msg('Select a folder, then save. Open shows subfolders.');
-        }).always(function(){if(id===seq){browsing=false;target();}});
-    }
-    function refresh(){
+    function refresh(locationOnly){
         if(saving)return;
         browsing=false;
         var id=++seq;
         post('status').done(function(x){
             if(id!==seq)return;
-            var st={},dr=el('drive').empty().append($('<option>').val('').text('Choose a drive'));
+            var st={volumes:[]};
             $.each(x.split('\n'),function(_,line){
                 var pos=line.indexOf('='), k=line.slice(0,pos), v=line.slice(pos+1);
-                if(k==='volume'){
-                    var a=v.split('|'), root=a.slice(2).join('|').replace(/\\040/g,' ');
-                    dr.append($('<option>').data('root',root).text(root+' ('+a[1]+')').val(a[0]));
-                }else if(pos>0)st[k]=v;
+                if(k==='volume')st.volumes.push(v);
+                else if(pos>0)st[k]=v;
             });
             if(!st.options){fail();return;}
-            saved=st;dirty=false;busy=!!(st.running||st.armed);
-            dr.val(st.drive||'');path=st.folder||'';
-            if(!dr.val())path='';
-            el('picker').hide();el('child').empty();
+            st.chosen=st.drive;st.bound=!!st.bound;
+            saved=st;busy=!!(st.running||st.armed);
+            storage(st,busy||!st.rwfs);
             var a=st.options.split(':');
+            if(!locationOnly||!dirty||busy){
+            dirty=false;
             $.each(a,function(i,v){if(max[i]===1)el(i).prop('checked',v==='1');else el(i).val(v);});
             el('user').val(decode(st.user));el('pass').val('');el('random').prop('checked',false);
+            }
             el('policy').text(st.custom?'Saved password active':'Temporary password on each start');
             el('status').text(st.running?'Running · '+(Number(st.rss||0)/1024).toFixed(1)+' MiB ':st.armed?'Starting / waiting ':'Stopped ');
             el('web').attr('href','http://'+st.lan+':'+a[0]+'/web/').toggle(!!st.running);
             panel.find('.rq_edit').prop('disabled',busy);
             el('stop').prop('disabled',!busy);el('restart').prop('disabled',!busy||!st.ready);
             el('secret').toggle(!!st.running&&!st.custom);
-            msg(!st.rwfs?'RWFS unavailable. Mount it in the qBittorrent section.':st.drive&&!st.ready?'Saved drive or folder is unavailable.':st.result||'You can save settings now. Select a USB folder before starting.');
+            msg(!st.rwfs?'RWFS unavailable. Mount it in the qBittorrent section.':st.drive&&!st.bound?'Select Browse folders and save a folder.':st.drive&&!st.ready?'Saved drive or folder is unavailable.':st.result||'Use Apply for settings. Save a drive and folder before starting.');
             target();
         });
     }
@@ -87,14 +78,11 @@
         });
     }
     panel.find('.rq_edit').not('button').on('change input',function(){dirty=true;target();});
-    el('drive').change(function(){++seq;browsing=false;path='';el('child').empty();el('picker').hide();target();});
-    el('child').change(target);
-    el('browse').click(function(){browse(path);});el('open').click(function(){browse(pick());});
-    el('up').click(function(){var b=path.match(/../g)||[];while(b.length && b.pop()!=='2f'){}browse(b.join(''));});
     el('toggle').click(function(){el('advanced').toggle();});
-    el('refresh').click(refresh);
+    el('refresh').click(function(){refresh(true);});
     $.each(['start','stop','restart'],function(_,op){el(op).click(function(){act(op);});});
     function saveSettings(next){
+        el('result')[0].scrollIntoView({block:'nearest'});
         if(saving)return;
         if(browsing){msg('Wait for the folder list.');return;}
         if(!saved.rwfs){msg('RWFS is unavailable.');return;}
@@ -112,9 +100,7 @@
         if(nums[24]==='0'&&nums[27]==='0'){msg('Enable TCP or uTP.');return;}
         if(nums[24]==='1'&&nums[8]==='1'&&nums[1]===nums[2]){msg('Choose separate UDP ports for uTP and DHT.');return;}
         if(nums[23]==='1'&&nums[10]==='1'){msg('Turn off Fast Resume before disabling session storage.');return;}
-        var disk=el('drive').val(), folder=pick();
-        var keep=!disk||(disk===saved.drive&&folder===saved.folder&&saved.ready);
-        var value=[keep?'0':disk,keep?'':folder,encode(user),el('random').prop('checked')?'0':encode(pw),nums.join(':')].join(':');
+        var value=['0','',encode(user),el('random').prop('checked')?'0':encode(pw),nums.join(':')].join(':');
         if(value.length>633){msg('Choose a shorter folder path.');return;}
         saving=true; ++seq;
         panel.find('.rq_edit').prop('disabled',true);
@@ -124,10 +110,9 @@
         }).done(function(x){
             if($.trim(x)!=='accepted'){msg('Save failed. Check RWFS and the selected folder.');return;}
             dirty=false;el('pass').val('');msg('Saved');
-            if(next)next();else refresh();
+            next();
         });
     }
-    el('save').click(function(){saveSettings();});
     window.rqBeforeApply=function(next){
         if(saving||browsing)return false;
         if(!dirty||busy)return true;

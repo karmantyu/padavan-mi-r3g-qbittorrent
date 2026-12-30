@@ -13,7 +13,18 @@ with tempfile.TemporaryDirectory() as tmp:
     # The helper's /media prefix stays seven bytes in the original code.
     (t/'folder.c').write_text(folder.read_text().replace('/proc/mounts',str(mounts)).replace('strncmp(argv[2], "/media/", 7)', '0').replace("strchr(argv[2]+7, '/')","0"))
     sp.run(['gcc',t/'folder.c','-o',t/'folder'],check=True)
-    script=(root/'dual/rq-manager.sh').read_text().replace('#!/bin/sh','#!/bin/bash').replace('/proc/mounts',str(mounts)).replace('^\\/media\\/[^/]+$', '^\\/tmp\\/.+').replace('/mnt/opt/rqbit-native',str(r)).replace('/tmp/padavan-rqbit',str(s)).replace('/usr/bin/qbt-folder',str(t/'folder')).replace('/usr/bin/rq-manager.sh',str(cmd)).replace('/usr/bin/rqbit',str(qemu)).replace('nvram get lan_ipaddr','echo 127.0.0.1').replace('"$app" "$@"',f'"$app" "{client}" --disable-trackers --dht-bootstrap-addrs 127.0.0.1:16881 "$@"')
+    lib=(root/'dual/drive-lib.sh').read_text().replace('/proc/mounts',str(mounts))
+    probe=t/'drives'
+    probe.write_text(lib+'\ndrives\n')
+    real=mounts.read_text()
+    mounts.write_text('/dev/sda1 /media/Transcend ext4 rw,noatime,data=ordered 0 0\n/dev/sdb1 /media/Other vfat ro,noatime 0 0\n/dev/sdc1 /media/RQTEST vfat rw,noatime 0 0\n')
+    awk=sp.check_output([qemu,'-L',root/'optroot',root/'optroot/bin/busybox','sh','-c','awk() { "$Q" -L "$R" "$R/bin/busybox" awk "$@"; }; . "$1"','test',probe],env=dict(os.environ,Q=str(qemu),R=str(root/'optroot')),text=True)
+    assert awk.splitlines()==['/media/Transcend ext4','/media/RQTEST vfat'],awk
+    print('Real BusyBox mount filter: Transcend and RQTEST OK, read-only drive excluded')
+    mounts.write_text(real)
+    prefix=str(t)+'/'
+    lib=lib.replace('/media/',prefix).replace('$2) > 7','$2) > '+str(len(prefix))).replace('$2, 8','$2, '+str(len(prefix)+1))
+    script=(root/'dual/rq-manager.sh').read_text().replace('. /usr/bin/drive-lib.sh || exit 1',lib).replace('/proc/mounts',str(mounts)).replace('/mnt/opt/rqbit-native',str(r)).replace('/tmp/padavan-rqbit',str(s)).replace('/usr/bin/qbt-folder',str(t/'folder')).replace('/usr/bin/rq-manager.sh',str(cmd)).replace('/usr/bin/rqbit',str(qemu)).replace('nvram get lan_ipaddr','echo 127.0.0.1').replace('"$app" "$@"',f'"$app" "{client}" --disable-trackers --dht-bootstrap-addrs 127.0.0.1:16881 "$@"')
     script=script.replace('/etc_ro/ca-certificates.crt',str(Path(os.environ.get('CERT','/etc/ssl/certs/ca-certificates.crt')).resolve()))
 
     busy=str(root/'optroot/bin/busybox')
@@ -52,7 +63,18 @@ with tempfile.TemporaryDirectory() as tmp:
         mounts.write_text(volumes)
         v=key+':'+dest+':61646d696e::'+':'.join(settings)
         run('save',v.replace('14240','13030'),True)
-        run('save',v)
+        run('folder','f:'+key+':'+dest,True)
+        run('folder','d:'+key+':')
+        assert status()['drive']==key and 'ready' not in status()
+        run('start',bad=True)
+        run('folder','c:'+key+':'+('new folder'.encode().hex()))
+        assert (drive/'new folder').is_dir()
+        run('folder','f:'+key+':2e2e',True)
+        run('folder','f:'+key+':'+dest)
+        assert status()['folder']==dest
+        run('folder','d:'+key+':')
+        assert status()['folder']==dest
+        print('Separate drive, mkdir, folder, and same-drive re-save OK')
         assert status().get('ready')=='1'
         old=(r/'settings').read_text()
         (r/'settings').write_text(old.replace(':0:256:256:1 ', ' '))
@@ -68,6 +90,7 @@ with tempfile.TemporaryDirectory() as tmp:
         print('No-drive persistence, offline binding, RC1 upgrade and validation OK')
         run('boot');wait(alive)
         run('save',v,True)
+        run('folder','d:'+key+':',True)
         args=Path('/proc/'+(s/'pid').read_text().strip()+'/cmdline').read_bytes().split(b'\x00')
         assert b'--experimental-enable-utp-listen' not in args
         assert b'--fastresume' in args and b'--preallocate' not in args
