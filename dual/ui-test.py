@@ -162,7 +162,8 @@ with sync_playwright() as pw:
  assert not errors,errors
  print('Bidirectional conflict warnings, Cancel, Save anyway, migration and runtime counters OK')
  assert p.is_visible('#rq_secret') and p.is_enabled('#rq_secret')
- p.click('#rq_secret')
+ with p.expect_event('dialog'):
+    p.click('#rq_secret')
  assert prompts[-1]=='test-temporary'
  for panel in ['qbt','rq']:
     labels=p.locator('#'+panel+'_panel tr > th').all_inner_texts()
