@@ -35,7 +35,9 @@
     }
     var storage=window.padavanStorage($,panel,'rq',post,storageRun,function(){refresh(true);},fail);
     function target(){
-        el(25).add(el(26)).prop('disabled',busy||saving||!el(24).prop('checked'));
+        var editable=!busy&&!saving&&el(24).prop('checked');
+        el('buffers').toggle(editable);
+        el(25).add(el(26)).prop('disabled',!editable);
         el('start').prop('disabled',busy||dirty||saving||browsing||!saved.ready);
     }
     function refresh(locationOnly){
@@ -66,7 +68,8 @@
             panel.find('.rq_edit').prop('disabled',busy);
             el('stop').prop('disabled',!busy);el('restart').prop('disabled',!busy||!st.ready);
             el('secret').toggle(!!st.running&&!st.custom);
-            msg(!st.rwfs?'RWFS unavailable. Mount it in the qBittorrent section.':st.drive&&!st.bound?'Select Browse folders and save a folder.':st.drive&&!st.ready?'Saved drive or folder is unavailable.':st.result||'Use Apply for settings. Save a drive and folder before starting.');
+            var notice=/^(Saved|Folder saved|Drive saved|Stopped|Starting|Started on .*)$/.test(st.result)?'':st.result;
+            msg(!st.rwfs?'RWFS unavailable. Mount it in the qBittorrent section.':st.drive&&!st.bound?'Select Browse folders and save a folder.':st.drive&&!st.ready?'Saved drive or folder is unavailable.':notice||'');
             target();
         });
     }
@@ -102,14 +105,14 @@
         if(nums[23]==='1'&&nums[10]==='1'){msg('Turn off Fast Resume before disabling session storage.');return;}
         var value=['0','',encode(user),el('random').prop('checked')?'0':encode(pw),nums.join(':')].join(':');
         if(value.length>633){msg('Choose a shorter folder path.');return;}
-        saving=true; ++seq;
+        saving=true; ++seq;target();
         panel.find('.rq_edit').prop('disabled',true);
         msg('Saving rqbit settings...');
         post('save',value).always(function(){
             saving=false;panel.find('.rq_edit').prop('disabled',false);target();
         }).done(function(x){
             if($.trim(x)!=='accepted'){msg('Save failed. Check RWFS and the selected folder.');return;}
-            dirty=false;el('pass').val('');msg('Saved');
+            dirty=false;el('pass').val('');msg('');
             next();
         });
     }

@@ -1,6 +1,6 @@
-# MI-R3G Dual RC3 – experimental build
+# MI-R3G Dual RC4 – experimental build
 
-Use only the two Dual RC3 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
+Use only the two Dual RC4 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
 
 1. The kernel workflow builds both clock variants with the original RC4 configuration, changing the SquashFS fragment count to three. It extends the existing local administrator POST handler and builds the rqbit CLI with embedded WebUI in parallel.
 2. The packaging workflow consumes the pinned run's artifacts, verifies checksums, runs QEMU service tests with the MI-R3G BusyBox shell and isolated mounts and exercises the panel with the firmware's jQuery and simulated HTTP responses. The XZ encoder adapter runs only on the build host. The rebuilt kernel is retained. The final image uses 1 MiB SquashFS blocks. The build compares all unpacked entries and enforces the 20 MiB limit, uImage CRCs and original qBittorrent binary.
@@ -19,3 +19,7 @@ The client workflow builds the patched CLI. Packaging uses the exact same Standa
 ## RC3 shared drive and folder selection
 
 The two panels share storage3.js, the original qBittorrent drive enumeration and resolution in drive-lib.sh, and qbt-folder for directory operations. Profiles and mount selections stay separate. Save drive, then Browse folders. Save a highlighted folder directly, or use Open for deeper navigation. A new drive needs explicit folder selection to start rqbit. The bottom Apply button saves general rqbit settings. Changing drives and refreshing the folder browser preserve unsaved form edits. The regression test exercises BusyBox awk with literal /media/Transcend and /media/RQTEST paths before simulating writable test directories. Kernels and both client executables match Dual RC2.
+
+## Dual RC4 interface
+
+Both clients have highlighted headers. Apply saves rqbit options. The receive and send buffer selectors appear only while stopped with uTP selected. Hiding them preserves both values. Errors remain visible under Diagnostics.

@@ -1,5 +1,11 @@
+<style>
+#qbt_panel tr:first-child > th[colspan="2"], #rq_panel tr:first-child > th[colspan="2"] {
+    background: #e0eff9; color: #134b70; border-left: 4px solid #087ab8;
+    font-weight: bold; font-size: 15px; padding: 9px 12px;
+}
+</style>
 <table class="table" id="rq_panel">
-<tr><th colspan="2">rqbit 9.1.0 &middot; Dual RC3</th></tr>
+<tr><th colspan="2">rqbit 9.1.0 (built into firmware)</th></tr>
 <tr><th style="width:145px">Service</th><td><span id="rq_status">Loading...</span>
 <button type="button" id="rq_refresh">Refresh</button><br>
 <button type="button" id="rq_start">Start</button>
@@ -21,7 +27,7 @@
 <tr><th>Startup</th><td id="rq_boot"></td></tr>
 <tr><th>Ports</th><td id="rq_ports"></td></tr>
 <tr><th>Peer protocols</th><td id="rq_proto"></td></tr>
-<tr><th>uTP buffers</th><td id="rq_buf"></td></tr>
+<tr id="rq_buffers" style="display:none"><th>uTP buffers</th><td id="rq_buf"></td></tr>
 <tr><th>WebUI login</th><td>
 <input class="rq_edit" style="width:120px" id="rq_user" maxlength="24" autocomplete="off" aria-label="Username">
 <input class="rq_edit" style="width:220px" id="rq_pass" type="password" maxlength="48" autocomplete="new-password" placeholder="Leave blank to keep current">
@@ -31,11 +37,10 @@
 </td></tr>
 <tr><th>Options</th><td><button type="button" id="rq_toggle">Advanced settings</button>
 <div id="rq_advanced" style="display:none"></div></td></tr>
-<tr><th>Settings</th><td>Stop rqbit to edit. Use Apply below to save changes.
-<div id="rq_result" role="status"></div></td></tr>
 <tr><th>Diagnostics</th><td>
 <button type="button" id="rq_log">View log</button>
 <button type="button" id="rq_download">Download log</button>
 <pre id="rq_text" style="display:none;max-width:460px;max-height:240px;overflow:auto;white-space:pre-wrap"></pre>
+<div id="rq_result" role="status" style="color:#963b18;font-weight:bold"></div>
 </td></tr></table>
-<script src="/rq-manager3.js"></script>
+<script src="/rq-manager4.js"></script>
