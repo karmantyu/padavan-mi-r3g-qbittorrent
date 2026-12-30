@@ -175,7 +175,7 @@
         }
     });
     setInterval(function(){
-        if(document.hidden||saving||pending||browsing||dirty||$.active)return;
+        if(document.hidden||saving||pending||browsing||dirty)return;
         if(busy)refresh(true);
         if(liveLog&&el('text').is(':visible'))viewLog(false,true);
     },10000);

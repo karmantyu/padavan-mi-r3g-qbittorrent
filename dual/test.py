@@ -181,14 +181,21 @@ if work_action port 8080; then exit 7; fi
         assert status()['restarts']=='1' and 'Unexpected exit' in status()['last']
         print('Crash recovery OK',flush=True)
         run('stop');wait(lambda:not alive())
+        wait(lambda:status()['result']=='Stopped')
+        log=run('log')
+        assert 'Fast Resume snapshots synced: 1' in log and 'flusher task is dead' not in log and 'error running rqbit: cancelled' not in log, log[-850:]
+        bitmap=list(drive.rglob('*.bitv'))
+        assert len(bitmap)==1 and bitmap[0].read_bytes()[0] & 128
+        print('Fast Resume on-disk snapshot and manual stop acknowledgement OK')
         run('boot');time.sleep(6)
         assert not alive()
         def access(net):
             return '0:'+net.encode().hex()+':61646d696e::'+':'.join(settings)
         for net in ['0.0.0.0/0','127.0.1.0/24','127.0.0.0/16','127.0.0.5/24','127.0.0.0/33']:
             run('save',access(net),True)
-        run('save',access('127.0.0.1/32'))
-        assert status().get('bypass')=='127.0.0.1/32'
+        run('save',access('127.0.0.3/32,127.0.0.1/32'))
+
+        assert status().get('bypass')=='127.0.0.3/32,127.0.0.1/32'
         run('start');wait(alive);time.sleep(2)
         import http.client
         def probe_http(src,headers):
@@ -197,12 +204,22 @@ if work_action port 8080; then exit 7; fi
             resp=c.getresponse();resp.read();c.close()
             return resp.status
         assert probe_http('127.0.0.1',{})==200
+        assert probe_http('127.0.0.3',{})==200
+        wait(lambda:json.loads(request('torrents/0/stats/v1'))['finished'])
+        snap=status()
+        assert snap.get('seeding_count')=='1' and snap.get('completed_count')=='1' and snap.get('active_count')=='1',snap
+        assert all(k in snap for k in ['down_bps','up_bps','uptime_seconds'])
+        run('folder','c1ea',True)
+        print('Restarted torrent, live counts, speeds, uptime and protected logs OK')
         assert probe_http('127.0.0.2',{})==401
         assert probe_http('127.0.0.1',{'Origin':'https://example.org'})==401
         assert probe_http('127.0.0.1',{'Host':'example.org'})==401
         assert probe_http('127.0.0.1',{'X-Forwarded-For':'127.0.0.1'})==401
         assert probe_http('127.0.0.2',{'Authorization':'Basic '+base64.b64encode(('admin:'+run('secret').strip()).encode()).decode()})==200
         run('stop');wait(lambda:not alive())
+        wait(lambda:status()['result']=='Stopped')
+        run('folder','c1ea')
+        assert not run('log') and not run('log','1') and bitmap[0].exists()
         run('save',access(''))
         print('Local subnet only, denied other address, origin, host and forwarded requests, fallback auth and Stop -> Start OK',flush=True)
         settings[24:27]=['1','128','256']

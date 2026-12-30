@@ -65,7 +65,7 @@ ready() {
     choose && [ -n "$token" ] && [ -f "$slot/id" ] && [ ! -L "$slot/id" ] &&
       [ "$(cat "$slot/id")" = "$token" ]
 }
-# Accept one private subnet contained in the router LAN, or a single /32.
+# Accept up to eight private LAN or loopback CIDRs.
 # Recheck on each start in case the router has moved to another network.
 lan_range() {
     awk -v ip="$(nvram get lan_ipaddr)" -v mask="$(nvram get lan_netmask)" -v wanted="$1" '
@@ -233,7 +233,7 @@ writer() {
     tolower($0) ~ /password|authorization|passkey|https?:|magnet:|torrent name=|info_hash=|manage_peer|rqbit: \[[0-9]+\]|added torrent|will download/ {next}
     {
       sub(/^[0-9-]+T[0-9:.]+Z +/,"")
-      if ($0~/Fast Resume checkpoint failed|error flushing bitv|error writing to bitv|error fsyncing bitv/) { print 1 > failure; close(failure) }
+      if ($0~/could not shutdown in time|Fast Resume checkpoint failed|error flushing bitv|error writing to bitv|error fsyncing bitv/) { print 1 > failure; close(failure) }
       event(substr($0,1,512))
     }
     END {event("rqbit exited")
