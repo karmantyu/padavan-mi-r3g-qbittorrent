@@ -7,7 +7,7 @@ client=Path(os.environ.get("CLIENT","client/rqbit")).resolve()
 folder=Path(os.environ.get("FOLDER","qbt-folder.c"))
 with tempfile.TemporaryDirectory() as tmp:
     t=Path(tmp); drive=t/'RQTEST'; slot=drive/'Folder á';slot.mkdir(parents=True)
-    s=t/'state'; r=t/'rwfs'; cmd=t/'manager'
+    s=t/'state'; r=t/'rwfs'; cmd=t/'rq-service'
     mounts=t/'mounts'
     mounts.write_text(f'/dev/sda1 {drive} vfat rw,noatime 0 0\nubi0:user /mnt/opt ubifs rw,noatime 0 0\n')
     # The helper's /media prefix stays seven bytes in the original code.
