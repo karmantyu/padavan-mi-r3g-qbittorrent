@@ -31,6 +31,13 @@ with tempfile.TemporaryDirectory() as tmp:
     script=script.replace('nvram get lan_netmask','echo 255.255.255.0').replace('minbits=ip~','minbits=ip=="127.0.0.1"?8:ip~')
     busy=str(root/'optroot/bin/busybox')
     qbb=f"{qemu} -L {root}/optroot {busy}"
+    # Verify production rules on a private /24 independently of the loopback transport test.
+    validator=(root/'dual/rq-manager.sh').read_text().split('lan_range() {',1)[1].split('\n}',1)[0]
+    validator=validator.replace('nvram get lan_ipaddr','echo 192.168.0.6').replace('nvram get lan_netmask','echo 255.255.255.0')
+    vcmd='awk(){ '+qbb+' awk "$@"; }; lan_range() {'+validator+'\n}\nlan_range "$1"'
+    for networks,valid in [('192.168.0.0/24,127.0.0.0/24',True),('192.168.1.0/24',False),('192.168.0.0/16',False),('192.168.0.1/32,192.168.1.0/24',False)]:
+        result=sp.run([qemu,'-L',root/'optroot',busy,'sh','-c',vcmd,'test',networks])
+        assert (result.returncode==0)==valid,networks
     inner=t/'manager.sh'
     wrappers=''.join(f'{ap}() {{ {qbb} {ap} "$@"; }}\n' for ap in ['grep','awk','sed','flock','md5sum','cut','head','stat','mknod','tail','ls'])
     wrappers+=f'curl() {{ {qemu} -L {root}/optroot {root}/optroot/usr/bin/curl "$@"; }}\n'
@@ -191,7 +198,7 @@ if work_action port 8080; then exit 7; fi
         assert not alive()
         def access(net):
             return '0:'+net.encode().hex()+':61646d696e::'+':'.join(settings)
-        for net in ['0.0.0.0/0','127.0.1.0/24','127.0.0.0/16','127.0.0.5/24','127.0.0.0/33']:
+        for net in ['0.0.0.0/0','192.168.1.0/24','127.0.0.1/32,10.0.0.0/8','127.0.0.1/32,','127.0.0.5/24','127.0.0.0/33']:
             run('save',access(net),True)
         run('save',access('127.0.0.3/32,127.0.0.1/32'))
 
