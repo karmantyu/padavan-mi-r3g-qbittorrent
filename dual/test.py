@@ -30,7 +30,38 @@ with tempfile.TemporaryDirectory() as tmp:
     busy=str(root/'optroot/bin/busybox')
     qbb=f"{qemu} -L {root}/optroot {busy}"
     inner=t/'manager.sh'
-    wrappers=''.join(f'{ap}() {{ {qbb} {ap} "$@"; }}\n' for ap in ['grep','awk','sed','flock','md5sum','cut','head','stat','mknod','tail'])
+    wrappers=''.join(f'{ap}() {{ {qbb} {ap} "$@"; }}\n' for ap in ['grep','awk','sed','flock','md5sum','cut','head','stat','mknod','tail','ls'])
+    wrappers+=f'curl() {{ {qemu} -L {root}/optroot {root}/optroot/usr/bin/curl "$@"; }}\n'
+    wrappers+=f'openssl() {{ {qemu} -L {root}/optroot {root}/optroot/usr/bin/openssl "$@"; }}\n'
+    from qb_ports import patch
+    qb=patch((root/'optroot/usr/bin/qbt-manager.sh').read_text())
+    # Use the actual manager functions, with isolated storage and simulated listener owners.
+    shell=qb[qb.index('get_pref()'):qb.index('load_drive()')]+qb[qb.index('valid_port()'):qb.index('file_id()')]
+    shell+=qb[qb.index('work_action()'):qb.index('case "$1" in\n status)')].replace('/usr/bin/rq-manager.sh owns','rq_owns')
+    shell+='peer_info() {\n'+qb[qb.index('    echo "port=$(port)"'):qb.index('    echo "chosen=')]+'\n}\n'
+    test=t/'qport'
+    test.write_text(wrappers+shell+r"""
+root=$1
+conf=$root/q.conf
+rwfs() { return 0; }
+pid_for() { echo "$active"; }
+listening() { return 0; }
+owns_port() { return 0; }
+rq_owns() { [ "$1" = 3030 ]; }
+fail() { echo "$1"; }
+printf '[BitTorrent]\nSession\\Port=51413\n[WebUI]\nPort=9080\n' > "$conf"
+active=101
+work_action port 3030 || exit 1
+[ "$(port)" = 9080 ] && [ "$(get_pref next_port)" = 3030 ] || exit 2
+peer_info | grep -q '^peerport=51413$' || exit 3
+active=
+[ "$(port)" = 3030 ] || exit 4
+work_action port 3030 || exit 5
+[ "$(profile_port)" = 3030 ] && [ ! -f "$root/manager/next_port" ] || exit 6
+if work_action port 8080; then exit 7; fi
+""")
+    sp.run([qemu,'-L',root/'optroot',busy,'sh',test,t],check=True)
+    print('qBittorrent deferred and stopped saves, peer port and other listener protection OK')
     inner.write_text(script.replace('set -f','set -f\n'+wrappers))
     cmd.write_text(f'#!/bin/sh\nexec {qbb} sh {inner} "$@"\n');cmd.chmod(0o755)
 
@@ -109,11 +140,19 @@ with tempfile.TemporaryDirectory() as tmp:
             assert ex.code==401
         assert b'<html' in request('web/')
         assert 'routing_table_size' in json.loads(request('dht/stats'))
+        snap=status()
+        assert int(snap['peak'])>=int(snap['rss'])>0
+        assert snap['live_tcp']==snap['live_utp']=='0'
+        assert 'routing_table_size' in snap and 'outstanding_requests' in snap
+        run('owns','13030')
+        run('owns','14240')
+        run('owns','13031',True)
         print('Folder, validation, boot, login and WebUI OK',flush=True)
         print(run('log')[-380:])
         old=(s/'pid').read_text()
         os.kill(int(old),signal.SIGKILL)
         wait(lambda:alive() and (s/'pid').read_text()!=old)
+        assert status()['restarts']=='1' and 'Unexpected exit' in status()['last']
         print('Crash recovery OK',flush=True)
         run('stop');wait(lambda:not alive())
         run('boot');time.sleep(6)
@@ -126,6 +165,9 @@ with tempfile.TemporaryDirectory() as tmp:
         run('save',key+':'+dest+':61646d696e:'+password.encode().hex()+':'+':'.join(settings))
         run('start');wait(alive);time.sleep(2)
         assert not run('secret')
+        snap=status()
+        assert snap['restarts']=='1' and 'Unexpected exit' in snap['last']
+        assert 'routing_table_size' not in snap and snap.get('live_tcp')=='0',snap
         args=Path('/proc/'+(s/'pid').read_text().strip()+'/cmdline').read_bytes()
         assert b'--experimental-enable-utp-listen' in args
         env=Path('/proc/'+(s/'pid').read_text().strip()+'/environ').read_bytes()

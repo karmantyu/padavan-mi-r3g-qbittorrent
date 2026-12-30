@@ -1,5 +1,5 @@
 #!/bin/sh
-# Padavan MI-R3G dual RC3. Trusted private USB volumes only.
+# Padavan MI-R3G dual RC5. Trusted private USB volumes only.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 umask 077
@@ -119,6 +119,33 @@ location_save() {
     esac
     persist_settings
 }
+# Only query the rqbit process on its own local IPv4 listener.
+owns_listener() {
+    addr=$1
+    inode=$(awk -v addr="$addr" '$4=="0A" && $2 ~ ("^" addr "$"){print $10;exit}' /proc/net/tcp)
+    [ -n "$inode" ] || return 1
+    ls -l "/proc/$pid/fd/" 2>/dev/null | awk -v n="socket:[$inode]" '$NF==n{ok=1} END{exit !ok}'
+}
+metrics() {
+    lan=$(nvram get lan_ipaddr)
+    addr=$(echo "$lan" | awk -F. 'NF==4 {for(i=1;i<=4;i++) if($i!~/^[0-9]+$/ || $i>255)exit 1; printf "%02X%02X%02X%02X",$4,$3,$2,$1}')
+    [ -n "$addr" ] && owns_listener "$addr:$(printf '%04X' "$web")" || return 1
+    if [ -n "$pass" ]; then pw=$(hexstr "$pass")
+    else pw=$(cat "$s/secret" 2>/dev/null) || return 1; fi
+    auth=$(printf '%s:%s' "$(hexstr "$user")" "$pw" | openssl base64 -A) || return 1
+    set -- "http://$lan:$web/stats"
+    if [ "$dht" = 1 ]; then set -- "$@" "http://$lan:$web/dht/stats"; fi
+    printf 'Authorization: Basic %s\n' "$auth" |
+      curl -q --noproxy '*' --interface if!lo -fs --max-time 2 --max-filesize 16384 -H @- -w '\n' "$@" 2>/dev/null |
+      awk -F'"' '{for(i=2;i<NF;i+=2)if($i~/^(live_tcp|live_utp|routing_table_size|outstanding_requests)$/){
+        n=$(i+1);sub(/^:[ ]*/,"",n);sub(/[,}].*$/,"",n)
+        if(n~/^[0-9]+$/)print $i "=" n
+      }}'
+}
+error_note() {
+    note "$*"
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" > "$s/last"
+}
 status() {
     echo "options=$opts"
     echo "user=$user"
@@ -129,9 +156,12 @@ status() {
     echo "lan=$(nvram get lan_ipaddr)"
     echo "result=$(cat "$s/result" 2>/dev/null)"
     rwfs && echo rwfs=1
+    echo "restarts=$(cat "$s/restarts" 2>/dev/null || echo 0)"
+    echo "last=$(cat "$s/last" 2>/dev/null)"
     if running; then
         echo running=1
-        awk '/^VmRSS:/{print "rss="$2}' "/proc/$pid/status"
+        awk '/^VmRSS:/{print "rss="$2} /^VmHWM:/{print "peak="$2}' "/proc/$pid/status"
+        parse && metrics
     fi
     [ ! -e "$s/run" ] || echo armed=1
     drives | while read -r m f; do printf 'volume=%s|%s|%s\n' "$(drive_key "$m")" "$f" "$m"; done
@@ -226,7 +256,15 @@ supervise() {
     while :; do
         lock
         armed || exit 0
-        if ! launch; then rm -f "$s/run" "$s/secret"; exit 1; fi
+        note "Launch failed"
+        if ! launch; then
+            error_note "$(cat "$s/result")"
+            rm -f "$s/run" "$s/secret"; exit 1
+        fi
+        if [ "$count" -gt 0 ]; then
+            total=$(cat "$s/restarts" 2>/dev/null || echo 0)
+            echo "$((total+1))" > "$s/restarts"
+        fi
         unlock
         wait "$child"; rc=$?
         wait "$output"
@@ -234,6 +272,7 @@ supervise() {
         lock
         armed || exit 0
         rm -f "$s/pid" "$s/secret"
+        error_note "Unexpected exit ($rc)"
         now=$(cut -d. -f1 /proc/uptime)
         if [ "$((now-start))" -ge 600 ]; then count=0; start=$now; fi
         if [ "$watch" != 1 ] || [ "$count" -ge "$retries" ] || ! ready; then
@@ -248,7 +287,7 @@ supervise() {
 }
 begin() {
     [ ! -e "$s/run" ] && ! running && [ ! -e "$s/shutdown" ] || return 1
-    rwfs && ready || { note "Select an available USB folder"; return 1; }
+    rwfs && ready || { error_note "Select an available USB folder"; return 1; }
     gen=$(cat /proc/sys/kernel/random/uuid) && [ -n "$gen" ] || return 1
     echo "$gen" > "$s/run" || return 1
     rm -f "$s/manual"
@@ -261,7 +300,7 @@ halt() {
         kill -TERM "$pid" || return 1
         i=0
         while running; do
-            [ "$i" -lt 12 ] || { note "Stop timed out"; return 1; }
+            [ "$i" -lt 12 ] || { error_note "Stop timed out"; return 1; }
             sleep 1; i=$((i+1))
         done
     fi
@@ -283,6 +322,7 @@ case "$1" in
         ) </dev/null >/dev/null 2>&1 &
         exit 0 ;;
     supervise) load && parse && supervise "$2"; exit $? ;;
+    owns) running && owns_listener "[0-9A-F]+:$(printf '%04X' "$2")"; exit $? ;;
     status) load && status; exit ;;
     list) resolve "${2%%:*}" && "$folder" list "$drive" "${2#*:}"; exit ;;
     secret) if running && [ -f "$s/secret" ]; then cat "$s/secret"; fi; exit 0 ;;

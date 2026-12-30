@@ -12,6 +12,10 @@
 <button type="button" id="rq_stop">Stop</button>
 <button type="button" id="rq_restart">Restart</button>
 <a id="rq_web" target="_blank" rel="noopener">Open WebUI</a></td></tr>
+<tr><th>Runtime</th><td>
+<div id="rq_memory"></div><div id="rq_peers"></div><div id="rq_dht"></div>
+<div id="rq_restarts"></div><div id="rq_last"></div>
+</td></tr>
 <tr><th>Download drive</th><td><select id="rq_drive"></select>
 <button type="button" data-op="drive">Save drive</button>
 <button type="button" data-op="rescan">Refresh drives</button>
@@ -25,7 +29,7 @@
 <input id="rq_newdir" placeholder="New folder in current directory">
 <button type="button" data-op="mkdir">Create and use folder</button></div></td></tr>
 <tr><th>Startup</th><td id="rq_boot"></td></tr>
-<tr><th>Ports</th><td id="rq_ports"></td></tr>
+<tr><th>Ports</th><td><div id="rq_ports"></div><div id="rq_conflicts" role="status" style="color:#963b18"></div></td></tr>
 <tr><th>Peer protocols</th><td id="rq_proto"></td></tr>
 <tr id="rq_buffers" style="display:none"><th>uTP buffers</th><td id="rq_buf"></td></tr>
 <tr><th>WebUI login</th><td>
@@ -43,4 +47,4 @@
 <pre id="rq_text" style="display:none;max-width:460px;max-height:240px;overflow:auto;white-space:pre-wrap"></pre>
 <div id="rq_result" role="status" style="color:#963b18;font-weight:bold"></div>
 </td></tr></table>
-<script src="/rq-manager4.js"></script>
+<script src="/rq-manager5.js"></script>

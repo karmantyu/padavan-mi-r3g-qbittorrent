@@ -1,4 +1,4 @@
-"""Assemble Dual RC4 with the rebuilt kernel and verify every unpacked entry."""
+"""Assemble Dual RC5 with the rebuilt kernel and verify every unpacked entry."""
 from pathlib import Path
 import runpy, os, sys, struct, zlib, hashlib, subprocess, tempfile, shutil
 lib=runpy.run_path("tools/clean-image.py")
@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
     added={'usr/bin/drive-lib.sh':(srcdir/'drive-lib.sh',0o644),
            'www/storage3.js':(srcdir/'storage.js',0o644),'usr/bin/rqbit':(Path('client/rqbit'),0o755),
            'usr/bin/rq-manager.sh':(srcdir/'rq-manager.sh',0o755),
-           'www/rq-manager4.js':(srcdir/'rq-manager.js',0o644)}
+           'www/rq-manager5.js':(srcdir/'rq-manager.js',0o644)}
     changed={'www/qbt-manager.js','usr/bin/qbt-manager.sh','www/Advanced_AiDisk_others.asp'}
     for dest,(source,mode) in added.items():
         assert dest not in original
@@ -44,6 +44,8 @@ esac
     lib=(srcdir/'drive-lib.sh').read_bytes()
     assert manager.read_bytes().count(lib)==1
     manager.write_bytes(manager.read_bytes().replace(lib,b'. /usr/bin/drive-lib.sh || exit 1\n'))
+    from qb_ports import patch
+    manager.write_bytes(patch(manager.read_text()).encode())
     (root/'www/qbt-manager.js').write_bytes((srcdir/'qbt-manager.js').read_bytes())
     page=root/'www/Advanced_AiDisk_others.asp'
     anchor=b'<script src="/qbt-manager.js"></script>'
@@ -85,7 +87,7 @@ esac
     assert zlib.crc32(b[:4]+bytes(4)+b[8:64])==struct.unpack_from('>I',b,4)[0]
     table.append(f'{variant} block={block} tuned={tuned} bytes={len(b)} spare={limit-len(b)}')
     assert len(b)<=limit,table
-    (out/f'MI-R3G-Dual-RC4-{variant}.trx').write_bytes(b)
+    (out/f'MI-R3G-Dual-RC5-{variant}.trx').write_bytes(b)
     print(*table,sep='\n')
     (out/'sizes.txt').write_text('\n'.join(table)+'\n')
     (out/'hashes.txt').write_text(''.join(f'{v[2]}  {k}\n' for k,v in sorted(expected.items()) if isinstance(v[2],str) and len(v[2])==64))

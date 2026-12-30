@@ -1,5 +1,43 @@
 (function ($) {
     var panel = $('#qbt_panel'), state = {};
+    // Compare saved values for the other client. UDP and TCP have distinct namespaces.
+    var rqPorts, qbPorts;
+    function conflicts(q,r) {
+        var list=[];
+        if (!q || !r) return list;
+        function check(port,protocol,role) {
+            if (protocol==='TCP' && (port===q.port || port===q.nextport))
+                list.push(protocol+' '+port+' (qBittorrent WebUI / rqbit '+role+')');
+            if (port===q.peerport)
+                list.push(protocol+' '+port+' (qBittorrent peer / rqbit '+role+')');
+        }
+        check(r[0],'TCP','WebUI');
+        if(r[27]==='1')check(r[1],'TCP','peer');
+        if(r[24]==='1')check(r[1],'UDP','uTP');
+        if(r[8]==='1')check(r[2],'UDP','DHT');
+        return list;
+    }
+    function agree(list) {
+        return !list.length || confirm('Possible port conflict:\n'+list.join('\n')+
+          '\nBoth clients may not be able to listen at the same time. Save anyway?');
+    }
+    function warnings() {
+        var list=conflicts(qbPorts,rqPorts);
+        $('#rq_conflicts').text(list.length?'Shared ports: '+list.join(', ')+'. Check before starting both clients.':'');
+    }
+    window.rqPortCheck=function(options,save) {
+        if (save) return agree(conflicts(qbPorts,options));
+        rqPorts=options;warnings();
+    };
+    var migration=$('#qb_legacy').closest('td');
+    migration.wrapInner('<div id="qb_migration" style="display:none"></div>');
+    $('<button type="button" aria-controls="qb_migration" aria-expanded="false">Show options</button>')
+      .attr('id','qb_migration_toggle').prependTo(migration).click(function(){
+        var show=$(this).attr('aria-expanded')!=='true';
+        $(this).attr('aria-expanded',String(show)).text(show?'Hide options':'Show options');
+        $('#qb_migration').toggle(show);
+      });
+    $('<div id="qb_nextport" role="status"></div>').appendTo($('#qb_port').closest('td'));
     function request(op, value) {
         return $.ajax({type: 'POST', url: '/qbt.cgi', dataType: 'text',
             headers: {'X-Padavan-Qbt': '1'}, data: {op: op, value: value || ''}});
@@ -12,7 +50,9 @@
         var label = !status.rwfs ? 'Waiting for RWFS' : !status.usb ? 'Waiting for download drive' : running ? 'Running' : 'Stopped';
         $('#qb_status').text(status.version + ' — ' + label);
         $('#qb_auto').prop('checked', status.auto === '1');
-        $('#qb_port').val(status.port);
+        qbPorts=status;warnings();
+        $('#qb_port').val(status.nextport || status.port);
+        $('#qb_nextport').text(status.nextport && running?'Active: '+status.port+' · Next start: '+status.nextport:'');
         $('#qb_policy').text(status.policy === 'true' ? 'Login bypass: ' + status.nets : 'Password required');
         $('#qb_access').val(status.policy === 'true' ? 'edit' : 'off');
         $('#qb_nets').val(status.nets || '');
@@ -58,8 +98,10 @@
             var match = /^port=([0-9]+)$/m.exec(reply);
             if (!match || previous !== state || !/^running=1$/m.test(reply) || /^busy=1$/m.test(reply)) return;
             var field = $('#qb_port');
-            if (field.val() === previous.port && !field.is(':focus')) field.val(match[1]);
-            state.port = match[1];
+            if (!previous.nextport && field.val() === previous.port && !field.is(':focus')) field.val(match[1]);
+            var peer = /^peerport=([0-9]+)$/m.exec(reply);
+            state.peerport=peer && peer[1];
+            state.port = match[1];warnings();
             $('#qb_open').attr('href', (/^https=true$/m.test(reply) ? 'https://' : 'http://') + location.hostname + ':' + state.port + '/');
         });
     });
@@ -72,7 +114,7 @@
     }
     $('#qb_watch').change(function () { run('watch', this.checked ? '1' : '0'); });
     $('#qb_auto').change(function () { run('auto', this.checked ? '1' : '0'); });
-    panel.find('button').not('.storage-op').click(function () {
+    panel.find('button').not('.storage-op,#qb_migration_toggle').click(function () {
         var op = $(this).attr('data-op'), value = '', policy, reset = 'keep';
         if (op === 'format') {
             if (!state.token || prompt('Erase ALL data on the internal RWFS partition, including Entware and profiles? On ' + location.hostname + ', type ERASE RWFS to proceed.') !== 'ERASE RWFS') return;
@@ -102,7 +144,10 @@
             $('#qb_log').empty().hide();
         }
         if (op === 'preset') value = $('#qb_preset').val();
-        if (op === 'port') value = $('#qb_port').val();
+        if (op === 'port') {
+            value = $('#qb_port').val();
+            if (!agree(conflicts({port:value},rqPorts))) return;
+        }
         if (op === 'remove' && !confirm('Uninstall only the Entware qBittorrent package? Verify the native torrent list and paths first.')) return;
         if (op === 'import' || op === 'recover' || op === 'access') {
             policy = op === 'import' ? $('#qb_import').val() : $('#qb_access').val();

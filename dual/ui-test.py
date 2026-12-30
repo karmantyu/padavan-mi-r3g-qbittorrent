@@ -26,7 +26,9 @@ with sync_playwright() as pw:
         assert r.request.headers.get('x-padavan-qbt')=='1'
         args=parse_qs(r.request.post_data);op=args['op'][0]
         if op=='rq_status':body='rwfs=1\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
-        elif op=='status':body='rwfs=1\nversion=5.3.1\nusb=1\nchosen='+key+'\nfolder='+b'down/qbittorrent'.hex()+'\n'+vol
+        elif op=='port':
+            state['qb']=args['value'][0];body='accepted'
+        elif op=='status':body='port='+state.get('qb','9080')+'\npeerport=51413\nrwfs=1\nversion=5.3.1\nusb=1\nchosen='+key+'\nfolder='+b'down/qbittorrent'.hex()+'\n'+vol
         elif op in ('list','rq_list'):
             dest=args['value'][0].split(':')[1]
             body='OK\n'+('646f776e' if not dest else b'rqbit'.hex())+'\n'
@@ -45,7 +47,7 @@ with sync_playwright() as pw:
         return r.fulfill(body=body,content_type='text/plain')
     if path=='jquery.js':return r.fulfill(body=(root/path).read_bytes(),content_type='application/javascript')
     if path in ('storage3.js','qbt-manager.js'):return r.fulfill(body=(here/('storage.js' if path=='storage3.js' else path)).read_bytes(),content_type='application/javascript')
-    if path=='rq-manager4.js':return r.fulfill(body=(here/'rq-manager.js').read_bytes(),content_type='application/javascript')
+    if path=='rq-manager5.js':return r.fulfill(body=(here/'rq-manager.js').read_bytes(),content_type='application/javascript')
     if path.endswith('.css'):return r.fulfill(body=(root/'bootstrap/css'/path).read_bytes(),content_type='text/css')
     r.fulfill(body='<meta charset=utf-8><link href="/bootstrap.min.css" rel="stylesheet"><link href="/main.css" rel="stylesheet"><script src="/jquery.js"></script><script>var $j=jQuery.noConflict(),applied=0;function validForm(){return true;}function showLoading(){}'+handler+'</script><form name="form" style="width:725px"><input type=hidden name=action_mode><input type=hidden name=current_page><input type=hidden name=next_page>'+qb+(here/'panel.html').read_text()+'</form><script>document.form.submit=function(){applied++}</script><button id="apply" onclick="applyRule()">Apply</button>',content_type='text/html')
  p.route('**/*',serve)
@@ -118,9 +120,40 @@ with sync_playwright() as pw:
  assert sent[-1].startswith('0::61646d696e::3030:4241:23456:')
  assert not errors,errors
  print('Apply, failed save, reload, port-only save, conflict checks, uTP settings and shared drive and folder UI, independence and mkdir OK')
- state['running']='running=1\n'
+ p.click('#qb_migration_toggle')
+ assert p.is_visible('#qb_import')
+ p.click('#qb_migration_toggle')
+ assert not p.is_visible('#qb_import')
+ p.reload()
+ p.wait_for_function("document.getElementById('rq_0').value==='3030' && document.getElementById('qb_port').value==='9080'")
+ prompts=[]
+ def dialog(d):
+    prompts.append(d.message)
+    if len(prompts)==1:d.dismiss()
+    else:d.accept()
+ p.on('dialog',dialog)
+ p.fill('#rq_0','9080')
+ p.fill('#rq_1','51413')
+ p.click('#apply')
+ assert p.evaluate('applied')==0 and 'TCP 9080' in prompts[0] and 'UDP 51413' in prompts[0]
+ p.click('#apply')
+ p.wait_for_function('applied===1')
+ assert sent[-1].startswith('0::61646d696e::9080:51413:')
+ p.reload()
+ p.wait_for_function("document.getElementById('rq_conflicts').textContent.includes('TCP 9080')")
+ p.fill('#qb_port','51413')
+ button('port','qb').click()
+ p.wait_for_function("document.getElementById('qb_open').href.includes(':51413/')")
+ assert len(prompts)==3 and 'TCP 51413' in prompts[-1] and state['qb']=='51413'
+ state['running']='running=1\nrss=7168\npeak=9216\nlive_tcp=6\nlive_utp=0\nrouting_table_size=193\noutstanding_requests=4\nrestarts=2\nlast=Unexpected exit (137)\n'
  p.reload()
  p.wait_for_function("document.getElementById('rq_status').textContent.startsWith('Running')")
  assert p.is_checked('#rq_24') and not p.is_visible('#rq_buffers')
  assert p.input_value('#rq_26')=='512'
+ assert '7.0 MiB' in p.inner_text('#rq_memory') and '9.0 MiB' in p.inner_text('#rq_memory')
+ assert 'TCP: 6' in p.inner_text('#rq_peers') and 'uTP: 0' in p.inner_text('#rq_peers')
+ assert '193' in p.inner_text('#rq_dht') and '4' in p.inner_text('#rq_dht')
+ assert '137' in p.inner_text('#rq_last') and '2' in p.inner_text('#rq_restarts')
+ assert not errors,errors
+ print('Bidirectional conflict warnings, Cancel, Save anyway, migration and runtime counters OK')
  b.close()

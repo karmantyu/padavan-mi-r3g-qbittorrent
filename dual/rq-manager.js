@@ -63,7 +63,14 @@
             el('user').val(decode(st.user));el('pass').val('');el('random').prop('checked',false);
             }
             el('policy').text(st.custom?'Saved password active':'Temporary password on each start');
-            el('status').text(st.running?'Running · '+(Number(st.rss||0)/1024).toFixed(1)+' MiB ':st.armed?'Starting / waiting ':'Stopped ');
+            el('status').text(st.running?'Running ':st.armed?'Starting / waiting ':'Stopped ');
+            function mib(n){return n?(Number(n)/1024).toFixed(1)+' MiB':'—';}
+            el('memory').text(st.running?'RSS: '+mib(st.rss)+' · Peak: '+mib(st.peak):'');
+            el('peers').text(st.running?'Active peers · TCP: '+(st.live_tcp||'—')+' · uTP: '+(st.live_utp||'—'):'');
+            el('dht').text(!st.running?'':a[8]==='0'?'DHT off':'DHT nodes: '+(st.routing_table_size||'—')+' · Pending requests: '+(st.outstanding_requests||'—'));
+            el('restarts').text('Watchdog restarts since boot: '+(st.restarts||'0'));
+            el('last').text('Last error: '+(st.last||'none since boot'));
+            window.rqPortCheck(a,false);
             el('web').attr('href','http://'+st.lan+':'+a[0]+'/web/').toggle(!!st.running);
             panel.find('.rq_edit').prop('disabled',busy);
             el('stop').prop('disabled',!busy);el('restart').prop('disabled',!busy||!st.ready);
@@ -103,6 +110,7 @@
         if(nums[24]==='0'&&nums[27]==='0'){msg('Enable TCP or uTP.');return;}
         if(nums[24]==='1'&&nums[8]==='1'&&nums[1]===nums[2]){msg('Choose separate UDP ports for uTP and DHT.');return;}
         if(nums[23]==='1'&&nums[10]==='1'){msg('Turn off Fast Resume before disabling session storage.');return;}
+        if(!window.rqPortCheck(nums,true))return;
         var value=['0','',encode(user),el('random').prop('checked')?'0':encode(pw),nums.join(':')].join(':');
         if(value.length>633){msg('Choose a shorter folder path.');return;}
         saving=true; ++seq;target();
