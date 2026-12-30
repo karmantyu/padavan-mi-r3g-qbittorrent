@@ -29,9 +29,23 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user squashfs-tools
           rustup toolchain install nightly --profile minimal --component rust-src
-          for base in https://downloads.openwrt.org https://mirror-03.infra.openwrt.org https://mirror-02.infra.openwrt.org; do
-            if curl --http1.1 --connect-timeout 10 --max-time 100 -fsSL "$base/releases/24.10.2/targets/ramips/mt7621/openwrt-toolchain-24.10.2-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst" -o sdk.tar.zst && echo '3f6c218f2405ba34804cab499b4978e42eaed5c8353a7283bf8893eb78137921  sdk.tar.zst' | sha256sum -c -; then break; fi
-          done
+          export sdkpath='releases/24.10.2/targets/ramips/mt7621/openwrt-toolchain-24.10.2-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst'
+          fetch_part() {
+            local i=$1 a=$(( $1*2097152 )) b=$(( ($1+1)*2097152-1 ))
+            if [ "$b" -ge 44529790 ]; then b=44529789; fi
+            local file=$(printf 'part.%03d' "$i")
+            for base in https://downloads.openwrt.org https://mirrors.cicku.me/openwrt https://mirror.kumi.systems/openwrt https://downloads.openwrt.org; do
+              if curl --connect-timeout 8 --max-time 25 -fsSL --range "$a-$b" "$base/$sdkpath" -o "$file" && [ "$(stat -c %s "$file")" -eq "$((b-a+1))" ]; then echo "$file OK"; return; fi
+            done
+            return 1
+          }
+          export -f fetch_part
+          if seq 0 21 | xargs -P 5 -n1 bash -c 'fetch_part "$1"' _; then cat part.* > sdk.tar.zst; fi
+          if ! echo '3f6c218f2405ba34804cab499b4978e42eaed5c8353a7283bf8893eb78137921  sdk.tar.zst' | sha256sum -c -; then
+            for base in https://mirrors.cicku.me/openwrt https://mirror.kumi.systems/openwrt https://downloads.openwrt.org; do
+              if curl --connect-timeout 10 --max-time 120 -fsSL "$base/$sdkpath" -o sdk.tar.zst && echo '3f6c218f2405ba34804cab499b4978e42eaed5c8353a7283bf8893eb78137921  sdk.tar.zst' | sha256sum -c -; then break; fi
+            done
+          fi
           echo '3f6c218f2405ba34804cab499b4978e42eaed5c8353a7283bf8893eb78137921  sdk.tar.zst' | sha256sum -c -
           tar --zstd -xf sdk.tar.zst
           git init -q upstream
