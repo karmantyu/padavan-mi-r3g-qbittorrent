@@ -1,4 +1,5 @@
 (function ($) {
+    var watchLog=false,polling=false;
     var panel = $('#qbt_panel'), state = {};
     // Compare saved values for the other client. UDP and TCP have distinct namespaces.
     var rqPorts, qbPorts;
@@ -56,6 +57,31 @@
     }
     var storage = window.padavanStorage($, panel, 'qb', request, run, refresh, failed);
     function failed() { $('#qb_result').text('Request failed. Reload the page and check your administrator session.'); }
+    window.padavanNetworks=function(value){
+        var items=value.split(','), ok=true;
+        $.each(items,function(i,item){
+            var n=$.trim(item), match=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(n);
+            if(!match||+match[5]>32){ok=false;return false;}
+            for(var k=1;k<=5;k++)if(+match[k]>255||String(+match[k])!==match[k])ok=false;
+            items[i]=n;
+        });
+        return ok?items.join(','):'';
+    };
+    window.padavanMetrics=function(prefix,s){
+        var t=Number(s.uptime_seconds);
+        function rate(n){return (Number(n)/1048576).toFixed(2)+' MiB/s';}
+        $('#'+prefix+'_uptime').text(isFinite(t)?'Uptime: '+Math.floor(t/3600)+'h '+Math.floor(t/60)%60+'m '+t%60+'s':'');
+        $('#'+prefix+'_speeds').text(s.down_bps&&s.up_bps?'Download: '+rate(s.down_bps)+' · Upload: '+rate(s.up_bps):'');
+        $('#'+prefix+'_torrents').text(s.active_count?'Active: '+s.active_count+' · Completed: '+s.completed_count+' · Seeding: '+s.seeding_count:'');
+    };
+    $('#qb_memory').before('<div id="qb_uptime"></div><div id="qb_torrents"></div><div id="qb_speeds"></div>');
+    function drawRuntime(status){
+        window.padavanMetrics('qb',status);
+        var m=/([0-9]+) KiB RSS \/ ([0-9]+) KiB peak/.exec(status.memory||'');
+        $('#qb_memory').text(m?'RSS: '+(m[1]/1024).toFixed(1)+' MiB · Peak: '+(m[2]/1024).toFixed(1)+' MiB':status.memory||'');
+        $('#qb_restarts').text('Watchdog restarts since boot: '+(status.restarts || '0'));
+        $('#qb_last').text('Last unexpected exit: ' + (status.last || 'none since boot'));
+    }
     function display(status) {
         state = status;
         var ready = status.rwfs && status.usb, running = !!status.running;
@@ -81,10 +107,7 @@
         disable('import', !ready || !status.source); disable('remove', !status.imported || !status.legacy);
         disable('secret', !running); disable('recover', !ready || !status.profile); disable('access', !status.profile);
         $('#qb_watch').prop('checked', status.watch !== '0');
-        var m=/([0-9]+) KiB RSS \/ ([0-9]+) KiB peak/.exec(status.memory||'');
-        $('#qb_memory').text(m?'RSS: '+(m[1]/1024).toFixed(1)+' MiB · Peak: '+(m[2]/1024).toFixed(1)+' MiB':status.memory||'');
-        $('#qb_restarts').text('Watchdog restarts since boot: '+(status.restarts || '0'));
-        $('#qb_last').text('Last unexpected exit: ' + (status.last || 'none since boot'));
+        drawRuntime(status);
         $('#qb_applied').text('Last preset: ' + (status.preset || 'custom') + '. Edit individual values in WebUI.');
         $('#qb_logging').text(status.logging === 'custom' ? 'Custom path. Viewer shows native logs only.' : 'Native logs (filtered)');
         $.each(['preset', 'nativelog', 'clearlogs'], function (_, op) { disable(op, running || status.pending || !status.profile); });
@@ -104,6 +127,21 @@
             if (s.busy) setTimeout(refresh, 1200);
         }).fail(failed);
     }
+    $('<button type="button">Hide log</button>').insertBefore('#qb_log').click(function(){watchLog=false;$('#qb_log').hide();});
+    setInterval(function(){
+        if(document.hidden||polling||state.busy||!state.running)return;
+        var previous=state;
+        polling=true;
+        request('status').done(function(reply){
+            if(previous!==state)return;
+            var s={};
+            $.each(reply.split('\n'),function(_,line){var i=line.indexOf('=');if(i>0)s[line.slice(0,i)]=line.slice(i+1);});
+            if(s.version)drawRuntime(s);
+            if(watchLog&&$('#qb_log').is(':visible'))request('log').done(function(r){
+                if(watchLog)$('#qb_log').text(r||'No log entries available.');
+            });
+        }).always(function(){polling=false;});
+    },10000);
     // Update only the port and link when returning from the WebUI.
     $(window).bind('focus', function () {
         var previous = state;
@@ -128,7 +166,7 @@
     }
     $('#qb_watch').change(function () { run('watch', this.checked ? '1' : '0'); });
     $('#qb_auto').change(function () { run('auto', this.checked ? '1' : '0'); });
-    panel.find('button').not('.storage-op,#qb_migration_toggle').click(function () {
+    panel.find('button').filter('[data-op]').not('.storage-op,#qb_migration_toggle').click(function () {
         var op = $(this).attr('data-op'), value = '', policy, reset = 'keep';
         if (op === 'format') {
             if (!state.token || prompt('Erase ALL data on the internal RWFS partition, including Entware and profiles? On ' + location.hostname + ', type ERASE RWFS to proceed.') !== 'ERASE RWFS') return;
@@ -143,6 +181,7 @@
             return;
         }
         if (op === 'log' || op === 'download' || op === 'previous') {
+            if(op!=='download')watchLog=op==='log';
             request(op === 'download' ? 'log' : op).done(function (r) {
                 if (op !== 'download' || !r) { $('#qb_log').text(r || 'No log entries available.').show(); return; }
                 var link = document.createElement('a');
@@ -176,8 +215,8 @@
                 if ($('#qb_reset').prop('checked')) reset = 'reset';
             }
             if (policy === 'edit') {
-                policy = $('#qb_nets').val().replace(/\s/g, '');
-                if (!/^\d[\d.,/]*$/.test(policy)) { alert('Enter IPv4 CIDR networks separated by commas.'); return; }
+                policy = window.padavanNetworks($('#qb_nets').val());
+                if (!policy) { alert('Enter IPv4 CIDR networks separated by commas.'); return; }
             }
             var bypass = policy === 'keep' ? (op === 'import' ? state.oldpolicy === 'true' && state.oldnets : state.policy === 'true' && state.nets) : policy !== 'off' && policy;
             if (bypass && !confirm('Devices in ' + bypass + ' can control qBittorrent without a WebUI password. Continue?')) return;

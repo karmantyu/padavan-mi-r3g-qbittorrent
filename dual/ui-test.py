@@ -28,7 +28,7 @@ with sync_playwright() as pw:
         if op=='rq_status':body='rwfs=1\nrange=192.168.0.0/24\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
         elif op=='rq_secret':body='test-temporary'
         elif op=='rq_stop':
-            state['running']='';body='accepted'
+            state['running']='result=Stopped\n';body='accepted'
         elif op=='rq_start':
             state['running']='running=1\n';body='accepted'
         elif op=='port':
@@ -52,7 +52,7 @@ with sync_playwright() as pw:
         return r.fulfill(body=body,content_type='text/plain')
     if path=='jquery.js':return r.fulfill(body=(root/path).read_bytes(),content_type='application/javascript')
     if path in ('storage3.js','qbt-manager.js'):return r.fulfill(body=(here/('storage.js' if path=='storage3.js' else path)).read_bytes(),content_type='application/javascript')
-    if path=='rq-manager6.js':return r.fulfill(body=(here/'rq-manager.js').read_bytes(),content_type='application/javascript')
+    if path=='rq-manager7.js':return r.fulfill(body=(here/'rq-manager.js').read_bytes(),content_type='application/javascript')
     if path.endswith('.css'):return r.fulfill(body=(root/'bootstrap/css'/path).read_bytes(),content_type='text/css')
     r.fulfill(body='<meta charset=utf-8><link href="/bootstrap.min.css" rel="stylesheet"><link href="/main.css" rel="stylesheet"><script src="/jquery.js"></script><script>var $j=jQuery.noConflict(),applied=0;function validForm(){return true;}function showLoading(){}'+handler+'</script><form name="form" style="width:725px"><input type=hidden name=action_mode><input type=hidden name=current_page><input type=hidden name=next_page>'+qb+(here/'panel.html').read_text()+'</form><script>document.form.submit=function(){applied++}</script><button id="apply" onclick="applyRule()">Apply</button>',content_type='text/html')
  p.route('**/*',serve)
@@ -175,14 +175,19 @@ with sync_playwright() as pw:
  p.uncheck('#rq_24')
  p.select_option('#rq_access','edit')
  assert p.input_value('#rq_nets')=='192.168.0.0/24'
+ assert p.inner_text('#rq_result')=='Stopped'
+ p.fill('#rq_nets','192.168.0.0/24, 127.0.0.0/24')
  p.click('#rq_start')
  p.wait_for_function("document.getElementById('rq_status').textContent.startsWith('Running')")
- assert sent[-1].startswith('0:'+b'192.168.0.0/24'.hex()+':') and sent[-1].endswith(':0:128:512:1')
+ assert sent[-1].startswith('0:'+b'192.168.0.0/24,127.0.0.0/24'.hex()+':') and sent[-1].endswith(':0:128:512:1')
  assert p.is_enabled('#rq_secret')
- state['running']+='custom=1\n'
+ state['running']+='custom=1\nactive_count=2\ncompleted_count=3\nseeding_count=1\nup_bps=0\ndown_bps=1048576\nuptime_seconds=3701\n'
  p.reload()
  p.wait_for_function("document.getElementById('rq_status').textContent.startsWith('Running')")
  assert not p.is_visible('#rq_secret')
  assert not errors,errors
  print('Layout, temporary password, Start with pending edits and LAN opt-in OK')
+ assert 'Seeding: 1' in p.inner_text('#rq_torrents')
+ assert '1.00 MiB/s' in p.inner_text('#rq_speeds')
+ assert '1h 1m 41s' in p.inner_text('#rq_uptime')
  b.close()

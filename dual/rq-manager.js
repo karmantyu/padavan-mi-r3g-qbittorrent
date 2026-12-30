@@ -39,6 +39,7 @@
         el('buffers').toggle(editable);
         el(25).add(el(26)).prop('disabled',!editable);
         var locked=!!(pending||saving||browsing);
+        el('clear').prop('disabled',busy||locked||!saved.ready);
         el('start').prop('disabled',busy||locked||!saved.ready||!saved.rwfs);
         el('stop').prop('disabled',!busy||locked);
         el('restart').prop('disabled',!busy||locked||!saved.ready);
@@ -64,7 +65,7 @@
             st.chosen=st.drive;st.bound=!!st.bound;
             saved=st;busy=!!(st.running||st.armed);
             if(pending){
-                if((pending==='stop'&&!busy)||(pending!=='stop'&&st.running)||++tries>=25||
+                if((pending==='stop'&&!busy&&/^Stopped/.test(st.result))||(pending!=='stop'&&st.running)||++tries>=25||
                     (!busy&&st.result&&/in use|failed|timed out|Exited/i.test(st.result)))pending='';
                 else timer=setTimeout(function(){refresh(true);},800);
             }
@@ -78,7 +79,8 @@
             el('user').val(decode(st.user));el('pass').val('');el('random').prop('checked',false);
             }
             el('policy').text((st.bypass?'Login bypass: '+st.bypass+' · ':st.invalidnet?'LAN changed, bypass disabled · ':'')+(st.custom?'Saved password active':'Temporary password on each start'));
-            el('status').text(st.running?'Running ':st.armed?'Starting / waiting ':'Stopped ');
+            el('status').text(st.result==='Stopping'?'Stopping ':st.running?'Running ':st.armed?'Starting / waiting ':'Stopped ');
+            window.padavanMetrics('rq',st);
             function mib(n){return n?(Number(n)/1024).toFixed(1)+' MiB':'—';}
             el('memory').text(st.running?'RSS: '+mib(st.rss)+' · Peak: '+mib(st.peak):'');
             el('peers').text(st.running?'Active peers · TCP: '+(st.live_tcp||'—')+' · uTP: '+(st.live_utp||'—'):'');
@@ -135,10 +137,10 @@
         if(nums[24]==='1'&&nums[8]==='1'&&nums[1]===nums[2]){msg('Choose separate UDP ports for uTP and DHT.');return;}
         if(nums[23]==='1'&&nums[10]==='1'){msg('Turn off Fast Resume before disabling session storage.');return;}
         if(!window.rqPortCheck(nums,true))return;
-        var cidr=el('access').val()==='edit'?$.trim(el('nets').val()):'';
+        var cidr=el('access').val()==='edit'?window.padavanNetworks(el('nets').val()):'';
         if(el('access').val()==='edit'){
-            if(!/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}\/[0-9]{1,2}$/.test(cidr)){
-                msg('Enter an IPv4 subnet within '+(saved.range||'the private LAN')+'.');return;
+            if(!cidr||cidr.split(',').length>8){
+                msg('Enter up to 8 IPv4 CIDR networks separated by commas.');return;
             }
             if(cidr!==saved.bypass&&!confirm('Allow devices in '+cidr+' to control rqbit without a password?'))return;
         }
@@ -164,15 +166,33 @@
     el('apply_access').click(function(){saveSettings(function(){refresh(false);});});
     el('access').change(target);
     el('secret').click(function(){post('secret').done(function(x){alert($.trim(x)||'No temporary password.');});});
-    function viewLog(previous){post('log',previous?'1':'').done(function(x){
+    var liveLog=false, logSeq=0;
+    el('hide').click(function(){liveLog=false;logSeq++;el('text').hide();});
+    el('clear').click(function(){
+        if(!busy&&confirm('Delete current and previous rqbit logs?')){
+            el('hide').click();
+            post('folder','c1ea').done(function(x){if($.trim(x)==='accepted')refresh(true);else msg('Could not clear logs.');});
+        }
+    });
+    setInterval(function(){
+        if(document.hidden||saving||pending||browsing||dirty||$.active)return;
+        if(busy)refresh(true);
+        if(liveLog&&el('text').is(':visible'))viewLog(false,true);
+    },10000);
+    function viewLog(previous,auto){
+        liveLog=!previous;
+        var seqNo=++logSeq;
+        post('log',previous?'1':'').done(function(x){
+        if(seqNo!==logSeq)return;
+        var node=el('text')[0],follow=!auto||node.scrollHeight-node.scrollTop-node.clientHeight<10;
         var box=el('text').text(x||(previous?'No previous log.':'No log messages.')).show();
-        box.scrollTop(box[0].scrollHeight);
+        if(follow)box.scrollTop(box[0].scrollHeight);
     });}
     el('log').click(function(){viewLog(false);});
     el('previous').click(function(){viewLog(true);});
     el('download').click(function(){post('log').done(function(x){
         var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:'text/plain'}));a.download='rqbit.log';a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},3000);
     });});
-    panel.find('button,input,select').not('#rq_refresh,#rq_toggle,#rq_log,#rq_previous,#rq_download').prop('disabled',true);
+    panel.find('button,input,select').not('#rq_refresh,#rq_toggle,#rq_log,#rq_previous,#rq_download,#rq_hide').prop('disabled',true);
     refresh();
 }(jQuery));

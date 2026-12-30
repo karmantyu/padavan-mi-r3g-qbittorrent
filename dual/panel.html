@@ -8,7 +8,7 @@
 #qbt_panel input[type=checkbox], #rq_panel input[type=checkbox] {margin:0 5px 0 0;vertical-align:middle}
 #qbt_panel button, #rq_panel button {margin:2px 0}
 #qb_port, #rq_ports input {width:95px}
-#qb_nets, #rq_nets {width:180px}
+#qb_nets, #rq_nets {width:95%;max-width:440px}
 #rq_ports label, #rq_buf label {display:flex;align-items:center;flex-wrap:wrap}
 #rq_result, #qb_result {overflow-wrap:anywhere}
 </style>
@@ -22,7 +22,7 @@
 <button type="button" id="rq_restart">Restart</button>
 <a id="rq_web" target="_blank" rel="noopener">Open WebUI</a></td></tr>
 <tr><th>Runtime</th><td>
-<div id="rq_memory"></div><div id="rq_peers"></div><div id="rq_dht"></div>
+<div id="rq_uptime"></div><div id="rq_torrents"></div><div id="rq_speeds"></div><div id="rq_memory"></div><div id="rq_peers"></div><div id="rq_dht"></div>
 <div id="rq_restarts"></div><div id="rq_last"></div>
 </td></tr>
 <tr><th>Startup</th><td id="rq_boot"></td></tr>
@@ -41,8 +41,8 @@
 <tr><th>Ports</th><td><div id="rq_ports"></div><div id="rq_conflicts" role="status" style="color:#963b18"></div></td></tr>
 <tr><th>WebUI login</th><td>
 <div id="rq_policy"></div>
-<select id="rq_access" class="rq_edit"><option value="off">Require a password</option><option value="edit">Bypass login for LAN subnet</option></select>
-<input class="rq_edit" id="rq_nets" maxlength="18" placeholder="192.168.0.0/24" aria-label="Trusted IPv4 LAN subnet"><br>
+<select id="rq_access" class="rq_edit"><option value="off">Require a password</option><option value="edit">Bypass login for LAN subnets</option></select>
+<input class="rq_edit" id="rq_nets" maxlength="159" title="Up to 8 IPv4 networks, separated by commas. Use LAN subnets or loopback." placeholder="192.168.0.0/24" aria-label="Trusted IPv4 LAN subnet"><br>
 <input class="rq_edit" style="width:120px" id="rq_user" maxlength="24" autocomplete="off" aria-label="Username">
 <input class="rq_edit" style="width:220px" id="rq_pass" type="password" maxlength="48" autocomplete="new-password" placeholder="Leave blank to keep current">
 
@@ -59,7 +59,9 @@
 <button type="button" id="rq_log">View log</button>
 <button type="button" id="rq_download">Download filtered log</button>
 <button type="button" id="rq_previous">Previous log</button>
+<button type="button" id="rq_clear">Clear logs</button>
+<button type="button" id="rq_hide">Hide log</button>
 <pre id="rq_text" style="display:none;max-width:460px;max-height:240px;overflow:auto;white-space:pre-wrap"></pre>
 </td></tr>
 <tr><th>Last action</th><td id="rq_result" role="status"></td></tr></table>
-<script src="/rq-manager6.js"></script>
+<script src="/rq-manager7.js"></script>

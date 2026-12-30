@@ -1,5 +1,5 @@
 #!/bin/sh
-# Padavan MI-R3G dual RC5. Trusted private USB volumes only.
+# Padavan MI-R3G dual RC7. Trusted private USB volumes only.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 umask 077
@@ -84,9 +84,15 @@ lan_range() {
         if(bits>32)exit 1
         size=2^(32-bits); net=int(a/size)*size
         if(wanted!=""){
-            if(split(wanted,b,"/")!=2 || b[2]!~/^[1-9][0-9]?$/ || b[2]+0<bits || b[2]+0>32)exit 1
-            w=number(b[1]); subsize=2^(32-b[2])
-            if(w<net || w>=net+size || w%subsize!=0)exit 1
+            count=split(wanted,list,",")
+            if(count<1 || count>8 || wanted~/[^0-9.,\/]/)exit 1
+            for(j=1;j<=count;j++) {
+                if(split(list[j],b,"/")!=2 || b[2]!~/^[1-9][0-9]?$/ || b[2]+0>32)exit 1
+                w=number(b[1]); subsize=2^(32-b[2])
+                if(w%subsize!=0)exit 1
+                if(int(w/16777216)==127 && b[2]+0>=8)continue
+                if(b[2]+0<bits || w<net || w>=net+size)exit 1
+            }
             print wanted
         } else printf "%d.%d.%d.%d/%d\n",int(net/16777216),int(net/65536)%256,int(net/256)%256,net%256,bits
     }'
@@ -109,7 +115,7 @@ save() {
     if [ "$newkey" = 0 ]; then
         bypass=
         if [ -n "$newpath" ]; then
-            valid_hex "$newpath" && [ "${#newpath}" -le 36 ] || return 1
+            valid_hex "$newpath" && [ "${#newpath}" -le 318 ] || return 1
             bypass=$(lan_range "$(hexstr "$newpath")") || return 1
         fi
     else
@@ -167,7 +173,7 @@ metrics() {
     if [ "$dht" = 1 ]; then set -- "$@" "http://$lan:$web/dht/stats"; fi
     printf 'Authorization: Basic %s\n' "$auth" |
       curl -q --noproxy '*' --interface if!lo -fs --max-time 2 --max-filesize 16384 -H @- -w '\n' "$@" 2>/dev/null |
-      awk -F'"' '{for(i=2;i<NF;i+=2)if($i~/^(live_tcp|live_utp|routing_table_size|outstanding_requests)$/){
+      awk -F'"' '{for(i=2;i<NF;i+=2)if($i~/^(live_tcp|live_utp|routing_table_size|outstanding_requests|active_count|completed_count|seeding_count|down_bps|up_bps|uptime_seconds)$/){
         n=$(i+1);sub(/^:[ ]*/,"",n);sub(/[,}].*$/,"",n)
         if(n~/^[0-9]+$/)print $i "=" n
       }}'
@@ -208,7 +214,7 @@ writer() {
     for f in service.log service.old; do
         [ ! -L "$f" ] && { [ ! -e "$f" ] || [ -f "$f" ]; } || return 1
     done
-    awk -v limit="$((mb*1048576))" -v size="$(stat -c %s service.log 2>/dev/null)" '
+    awk -v failure="$s/sync_error" -v limit="$((mb*1048576))" -v size="$(stat -c %s service.log 2>/dev/null)" '
     function emit(line) {
       if(size+length(line)+1>limit) {
         close("service.log")
@@ -226,7 +232,9 @@ writer() {
     /received signal 15/ {event("Stop requested");next}
     tolower($0) ~ /password|authorization|passkey|https?:|magnet:|torrent name=|info_hash=|manage_peer|rqbit: \[[0-9]+\]|added torrent|will download/ {next}
     {
-      emit(substr($0,1,512))
+      sub(/^[0-9-]+T[0-9:.]+Z +/,"")
+      if ($0~/Fast Resume checkpoint failed|error flushing bitv|error writing to bitv|error fsyncing bitv/) { print 1 > failure; close(failure) }
+      event(substr($0,1,512))
     }
     END {event("rqbit exited")
     }'
@@ -284,6 +292,7 @@ launch() {
         pw=$(openssl rand -hex 12) && [ "${#pw}" = 24 ] || return 1
         echo "$pw" > "$s/secret" || return 1
     fi
+    rm -f "$s/sync_error"
     pipe="$s/log.$$"
     rm -f "$pipe"
     mknod "$pipe" p || return 1
@@ -342,9 +351,10 @@ begin() {
     "$self" supervise "$gen" 9>&- </dev/null >/dev/null 2>&1 &
 }
 halt() {
+    note "Stopping"
     rm -f "$s/run" "$s/secret"
     if running; then
-        kill -TERM "$pid" || return 1
+        kill -TERM "$pid" || { if running; then error_note "Stop failed"; return 1; fi; }
         i=0
         while running; do
             [ "$i" -lt 12 ] || { error_note "Stop timed out"; return 1; }
@@ -352,7 +362,7 @@ halt() {
         done
     fi
     rm -f "$s/pid"
-    note "Stopped"
+    if [ -f "$s/sync_error" ]; then error_note "Stopped with Fast Resume error. Check log."; else note "Stopped"; fi
 }
 case "$1" in
     boot)
@@ -385,6 +395,12 @@ lock
 load || exit 1
 case "$1" in
     folder)
+        # Reserved non-path operation on the write-only authenticated manager endpoint.
+        if [ "$2" = "c1ea" ]; then
+            [ ! -e "$s/run" ] && ! running && ready || exit 1
+            rm -f "$slot/service.log" "$slot/service.old" || exit 1
+            note "Logs cleared"; exit 0
+        fi
         [ ! -e "$s/run" ] && ! running && location_save "$2" || exit 1
         case "$2" in d:*) note "Drive saved";; *) note "Folder saved";; esac ;;
     save)
