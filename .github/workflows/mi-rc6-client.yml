@@ -29,7 +29,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user squashfs-tools
           rustup toolchain install nightly --profile minimal --component rust-src
-          curl --retry 3 -fsSL https://downloads.openwrt.org/releases/24.10.2/targets/ramips/mt7621/openwrt-toolchain-24.10.2-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst -o sdk.tar.zst
+          for base in https://downloads.openwrt.org https://mirror-03.infra.openwrt.org https://mirror-02.infra.openwrt.org; do
+            if curl --http1.1 --connect-timeout 10 --max-time 100 -fsSL "$base/releases/24.10.2/targets/ramips/mt7621/openwrt-toolchain-24.10.2-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst" -o sdk.tar.zst && echo '3f6c218f2405ba34804cab499b4978e42eaed5c8353a7283bf8893eb78137921  sdk.tar.zst' | sha256sum -c -; then break; fi
+          done
           echo '3f6c218f2405ba34804cab499b4978e42eaed5c8353a7283bf8893eb78137921  sdk.tar.zst' | sha256sum -c -
           tar --zstd -xf sdk.tar.zst
           git init -q upstream
