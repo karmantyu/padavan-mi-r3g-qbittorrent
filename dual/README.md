@@ -1,6 +1,6 @@
-# MI-R3G Dual RC5 – experimental build
+# MI-R3G Dual RC6 – experimental build
 
-Use only the two Dual RC5 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
+Use only the two Dual RC6 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
 
 1. The kernel workflow builds both clock variants with the original RC4 configuration, changing the SquashFS fragment count to three. It extends the existing local administrator POST handler and builds the rqbit CLI with embedded WebUI in parallel.
 2. The packaging workflow consumes the pinned run's artifacts, verifies checksums, runs QEMU service tests with the MI-R3G BusyBox shell and isolated mounts and exercises the panel with the firmware's jQuery and simulated HTTP responses. The XZ encoder adapter runs only on the build host. The rebuilt kernel is retained. The final image uses 1 MiB SquashFS blocks. The build compares all unpacked entries and enforces the 20 MiB limit, uImage CRCs and original qBittorrent binary.
@@ -29,3 +29,9 @@ Both clients have highlighted headers. Apply saves rqbit options. The receive an
 Refresh in the rqbit Service row updates current process RSS and peak RSS, live TCP and uTP peer connections, IPv4 DHT routing-table nodes and outstanding requests. DHT uses datagrams. Node counts are not connection counts. A dash means no sample. The router queries the verified local listener on demand, passing authentication on stdin. Restart attempts that launched another process and the most recent service error are kept in RAM until router reboot. Manual starts and stops do not increment the count.
 
 Conflicts between the clients use the known saved WebUI and peer ports. qBittorrent's configured peer port is checked conservatively for both protocols. Random ports or changes inside the separate client UI may require refreshing the page. Confirm to save anyway, or cancel to edit. Concurrent use of the same socket may prevent startup. If running qBittorrent is asked to use an active rqbit listener, the requested WebUI port is deferred until next start. Unrelated listeners and invalid internal rqbit combinations remain protected. Entware migration is collapsed by default.
+
+## Dual RC6
+
+The client workflow adds a local IPv4 subnet exception to rqbit 9.1.0 and adds anonymous torrent events. Basic authentication remains active by default. When stopped, choose Bypass login for LAN subnet, check the proposed subnet or narrow it to a trusted device (/32), confirm and save. This grants full API access to matching clients. Use the exact numeric LAN URL from Open WebUI. Do not expose it through port forwarding or a reverse proxy. The controller checks that the subnet belongs to the current private LAN at save and startup, and falls back to authentication if it is no longer valid. The API checks the actual socket peer, numeric Host and browser origin. Disable the exception and save before downgrading, or restore a matching backup.
+
+Show temporary password is enabled only during a running temporary session. Start offers to save pending settings. When both clients run, use different ports. Service events and anonymous torrent IDs are recorded independently of the general log level. Refresh the viewer with View log. Existing USB sessions stay in their original directories.

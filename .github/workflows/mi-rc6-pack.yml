@@ -1,0 +1,64 @@
+name: MI-R3G Dual RC6 - integration and image tests
+on:
+  push:
+    branches: ['build/mi-dual-rc6-pack*']
+    paths: ['dual/**', .github/workflows/mi-rc6-pack.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [standard, oc1100]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52784620221
+          github-token: ${{ github.token }}
+          name: rqbit-dual-rc6
+          path: client
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52616492836
+          github-token: ${{ github.token }}
+          name: base-${{ matrix.variant }}
+          path: base
+      - name: Validate stage one and prepare browser and MIPS tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y squashfs-tools liblzma-dev qemu-user python3-venv
+          (cd base; sha256sum -c *SHA256SUMS)
+          (cd client; sha256sum -c SHA256SUMS)
+          gcc -Wall -O2 -shared -fPIC tools/xz-size.c -ldl -llzma -o xz-size.so
+          chmod +x client/rqbit
+          unsquashfs -quiet -no-progress -o 1310720 -d optroot base/*.trx
+          sed -n '162,258p' patches/native.patch | sed -n 's/^+//p' > qbt-folder.c
+          sh -n dual/rq-manager.sh
+          for file in dual/*.js; do node --check "$file"; done
+          python3 -m venv .venv
+          .venv/bin/pip install -q playwright==1.51.0
+      - name: Test folder selection and save payload with Padavan jQuery
+        run: CHROME="$(command -v google-chrome)" .venv/bin/python dual/ui-test.py
+      - name: Exercise MIPS CLI, BusyBox, watchdog and USB lifecycle
+        run: CERT="$PWD/optroot/etc_ro/ca-certificates.crt" python3 -u dual/test.py
+      - name: Assemble and verify image
+        run: |
+          set -euo pipefail
+          mkdir results
+          python3 dual/pack.py "${{ matrix.variant }}" | tee results/log.txt
+          test -s results/sizes.txt
+          cp base/*.config dual/README.md client/LICENSE results/
+          (cd results && sha256sum *.trx *.config > SHA256SUMS && sha256sum -c SHA256SUMS)
+          cat results/sizes.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MI-R3G-Dual-RC6-${{ matrix.variant }}
+          path: results/
+          if-no-files-found: error
