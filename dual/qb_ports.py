@@ -62,4 +62,12 @@ def patch(text):
 status() {
     echo "watch=''')
     edit('then echo "memory=$(sample "$current")";','then echo "memory=$(sample "$current")"; qb_metrics "$current";')
+    edit('case "$1" in shutdown|detach) work "$@" ;;',r'''case "$1" in
+ shutdown)
+    work "$@" || exit 1
+    if rwfs && ! mountpoint -q /opt && ! pidof rqbit >/dev/null && ! pidof qbittorrent-nox >/dev/null; then
+        sync
+        umount /mnt/opt || logger -t dual "RWFS still busy during shutdown"
+    fi ;;
+ detach) work "$@" ;;''')
     return text

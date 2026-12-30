@@ -1,0 +1,51 @@
+<table class="table" id="dual8" style="display:none">
+<tr><th colspan="2" style="background:#e0eff9;color:#134b70;border-left:4px solid #087ab8">Internal storage · Dual RC8</th></tr>
+<tr><th style="width:34%">RWFS</th><td><div id="d_space"></div><button type="button" id="d_refresh">Refresh</button></td></tr>
+<tr><th>Native profiles</th><td id="d_sizes"></td></tr>
+<tr><th>Local backup</th><td>
+<div id="d_copy"></div>
+<button type="button" id="d_save" disabled>Backup native profiles</button>
+<button type="button" id="d_restore" disabled>Restore native profiles</button>
+<div>One copy on the same NAND. Contains credentials. USB sessions and downloads are excluded. Copy /mnt/opt/.dual-backup via SFTP before formatting.</div>
+</td></tr>
+<tr><th>Entware</th><td><div id="d_legacy"></div><button type="button" id="d_clean" disabled>Remove Entware</button></td></tr>
+<tr><th>Last action</th><td id="d_note" role="status"></td></tr>
+</table>
+<script>
+(function($){$(function(){
+ if(!login_safe()||!support_mtd_rwfs())return;
+ var panel=$('#dual8').show(),note=$('#d_note'),items=[],busy=false;
+ function request(op,v){return $.ajax({type:'POST',url:'/qbt.cgi',headers:{'X-Padavan-Qbt':'1'},dataType:'text',data:{op:'rq_'+op,value:v}});}
+ function size(n){return (+n/1024).toFixed(2)+' MiB';}
+ function failed(){busy=false;$('#d_refresh').prop('disabled',false);note.text('Request failed. Refresh to check storage.');}
+ function lock(){busy=true;panel.find('button').prop('disabled',true);}
+ function refresh(message){
+   lock();
+   request('list','a800').done(function(data){
+     var s={};items=[];
+     $.each(data.split('\n'),function(_,line){var pair=line.split('=');if(pair[0]==='item')items.push(pair[1]);else s[pair[0]]=pair[1];});
+     if(!s.total){failed();note.text('RWFS unavailable. Check USB Application and administrator access.');return;}
+     $('#d_space').text('Total '+size(s.total)+' · Used '+size(s.used)+' · Free '+size(s.free));
+     $('#d_sizes').text('qBittorrent '+size(s['qbittorrent-native'])+' · rqbit '+size(s['rqbit-native']));
+     $('#d_copy').text(s.snapshot?'Saved · '+size(s['.dual-backup']):'No backup');
+     $('#d_legacy').text(s.legacy?'Detected · /mnt/opt/ · '+items.join(', '):'Not detected');
+     busy=false;$('#d_refresh').prop('disabled',false);
+     var ready=s.ready&&!s.interrupted;
+     $('#d_clean').prop('disabled',!ready||!s.legacy);
+     $('#d_save').prop('disabled',!ready);
+     $('#d_restore').prop('disabled',!ready||!s.snapshot);
+     note.text(s.interrupted?'Interrupted operation. Inspect .dual-stage and .dual-previous via SSH.':message|| (ready?'Ready':'Stop both clients and disable Optware. Check for nested mounts.'));
+   }).fail(failed);
+ }
+ function act(code){
+    if(busy)return;
+    lock();note.text('Working…');
+    request('folder',code).done(function(x){refresh($.trim(x)==='accepted'?({'a801':'Profiles saved','a802':'Profiles restored','a803':'Entware removed'})[code]:'Operation failed. Check free space and service state.');}).fail(failed);
+ }
+ $('#d_refresh').click(function(){refresh();});
+ $('#d_save').click(function(){if(confirm('Replace the local backup of the native profiles?'))act('a801');});
+ $('#d_restore').click(function(){if(prompt('Overwrite backed-up profiles on RWFS? Type RESTORE')==='RESTORE')act('a802');});
+ $('#d_clean').click(function(){if(prompt('Permanently delete these entire directories including personal files under /mnt/opt/: '+items.join(', ')+'. Type REMOVE ENTWARE')==='REMOVE ENTWARE')act('a803');});
+ refresh();
+});})($j);
+</script>

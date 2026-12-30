@@ -1,4 +1,4 @@
-"""Assemble Dual RC7 with the rebuilt kernel and verify every unpacked entry."""
+"""Assemble Dual RC8 with the rebuilt kernel and verify every unpacked entry."""
 from pathlib import Path
 import runpy, os, sys, struct, zlib, hashlib, subprocess, tempfile, shutil
 lib=runpy.run_path("tools/clean-image.py")
@@ -18,11 +18,11 @@ with tempfile.TemporaryDirectory() as tmp:
     srcdir=Path("dual")
     assert b'/usr/bin/rq-manager.sh' in (root/'usr/sbin/httpd').read_bytes()
     assert 'CONFIG_SQUASHFS_FRAGMENT_CACHE_SIZE=3\n' in Path(f'base/{variant}-kernel.config').read_text()
-    added={'usr/bin/drive-lib.sh':(srcdir/'drive-lib.sh',0o644),
+    added={'usr/bin/dual-rwfs.sh':(srcdir/'rwfs.sh',0o755),'usr/bin/drive-lib.sh':(srcdir/'drive-lib.sh',0o644),
            'www/storage3.js':(srcdir/'storage.js',0o644),'usr/bin/rqbit':(Path('client/rqbit'),0o755),
            'usr/bin/rq-manager.sh':(srcdir/'rq-manager.sh',0o755),
            'www/rq-manager7.js':(srcdir/'rq-manager.js',0o644)}
-    changed={'www/qbt-manager.js','usr/bin/qbt-manager.sh','www/Advanced_AiDisk_others.asp'}
+    changed={'www/Advanced_SettingBackup_Content.asp','www/qbt-manager.js','usr/bin/qbt-manager.sh','www/Advanced_AiDisk_others.asp'}
     for dest,(source,mode) in added.items():
         assert dest not in original
         p=root/dest
@@ -47,6 +47,11 @@ esac
     from qb_ports import patch
     manager.write_bytes(patch(manager.read_text()).encode())
     (root/'www/qbt-manager.js').write_bytes((srcdir/'qbt-manager.js').read_bytes())
+    settings=root/'www/Advanced_SettingBackup_Content.asp'
+    pos=settings.read_bytes()
+    marker=b'<table width="100%" cellpadding="4" cellspacing="0" class="table" id="tbl_rwfs"'
+    assert pos.count(marker)==1
+    settings.write_bytes(pos.replace(marker,(srcdir/'rwfs.html').read_bytes()+marker))
     page=root/'www/Advanced_AiDisk_others.asp'
     anchor=b'<script src="/qbt-manager.js"></script>'
     assert page.read_bytes().count(anchor)==1
@@ -87,7 +92,7 @@ esac
     assert zlib.crc32(b[:4]+bytes(4)+b[8:64])==struct.unpack_from('>I',b,4)[0]
     table.append(f'{variant} block={block} tuned={tuned} bytes={len(b)} spare={limit-len(b)}')
     assert len(b)<=limit,table
-    (out/f'MI-R3G-Dual-RC7-{variant}.trx').write_bytes(b)
+    (out/f'MI-R3G-Dual-RC8-{variant}.trx').write_bytes(b)
     print(*table,sep='\n')
     (out/'sizes.txt').write_text('\n'.join(table)+'\n')
     (out/'hashes.txt').write_text(''.join(f'{v[2]}  {k}\n' for k,v in sorted(expected.items()) if isinstance(v[2],str) and len(v[2])==64))

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Padavan MI-R3G dual RC7. Trusted private USB volumes only.
+# Padavan MI-R3G dual RC8. Trusted private USB volumes only.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 umask 077
@@ -381,7 +381,8 @@ case "$1" in
     supervise) load && parse && supervise "$2"; exit $? ;;
     owns) running && owns_listener "[0-9A-F]+:$(printf '%04X' "$2")"; exit $? ;;
     status) load && status; exit ;;
-    list) resolve "${2%%:*}" && "$folder" list "$drive" "${2#*:}"; exit ;;
+    list) if [ "$2" = a800 ]; then exec /usr/bin/dual-rwfs.sh status; fi
+        resolve "${2%%:*}" && "$folder" list "$drive" "${2#*:}"; exit ;;
     secret) if running && [ -f "$s/secret" ]; then cat "$s/secret"; fi; exit 0 ;;
     log)
         file=service.log
@@ -395,6 +396,11 @@ lock
 load || exit 1
 case "$1" in
     folder)
+        case "$2" in
+            a801) exec /usr/bin/dual-rwfs.sh backup ;;
+            a802) exec /usr/bin/dual-rwfs.sh restore ;;
+            a803) exec /usr/bin/dual-rwfs.sh cleanup ;;
+        esac
         # Reserved non-path operation on the write-only authenticated manager endpoint.
         if [ "$2" = "c1ea" ]; then
             [ ! -e "$s/run" ] && ! running && ready || exit 1

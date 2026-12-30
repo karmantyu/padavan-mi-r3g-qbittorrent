@@ -22,10 +22,12 @@ with sync_playwright() as pw:
  def serve(r):
     global binding
     path=r.request.url.split('/')[-1]
+    if path=='storage':return r.fulfill(body='<script src="/jquery.js"></script><script>var $j=jQuery.noConflict();function login_safe(){return true;}function support_mtd_rwfs(){return true;}</script>'+(here/'rwfs.html').read_text(),content_type='text/html')
     if path=='qbt.cgi':
         assert r.request.headers.get('x-padavan-qbt')=='1'
         args=parse_qs(r.request.post_data);op=args['op'][0]
-        if op=='rq_status':body='rwfs=1\nrange=192.168.0.0/24\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
+        if op=='rq_list' and args.get('value')==['a800']:body='total=40960\nused=10240\nfree=30720\nready=1\nlegacy=1\nitem=bin\n'
+        elif op=='rq_status':body='rwfs=1\nrange=192.168.0.0/24\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
         elif op=='rq_secret':body='test-temporary'
         elif op=='rq_stop':
             state['running']='result=Stopped\n';body='accepted'
@@ -190,4 +192,8 @@ with sync_playwright() as pw:
  assert 'Seeding: 1' in p.inner_text('#rq_torrents')
  assert '1.00 MiB/s' in p.inner_text('#rq_speeds')
  assert '1h 1m 41s' in p.inner_text('#rq_uptime')
+ p.goto('http://padavan.test/storage')
+ p.wait_for_function("document.getElementById('d_clean').disabled===false")
+ assert '30.00 MiB' in p.inner_text('#d_space')
+ assert p.is_disabled('#d_restore') and not errors,errors
  b.close()
