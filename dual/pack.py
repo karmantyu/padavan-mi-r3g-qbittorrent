@@ -1,4 +1,4 @@
-"""Assemble Dual RC1 with the rebuilt kernel and verify every unpacked entry."""
+"""Assemble Dual RC2 with the rebuilt kernel and verify every unpacked entry."""
 from pathlib import Path
 import runpy, os, sys, struct, zlib, hashlib, subprocess, tempfile, shutil
 lib=runpy.run_path("tools/clean-image.py")
@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert 'CONFIG_SQUASHFS_FRAGMENT_CACHE_SIZE=3\n' in Path(f'base/{variant}-kernel.config').read_text()
     added={'usr/bin/rqbit':(Path('client/rqbit'),0o755),
            'usr/bin/rq-manager.sh':(srcdir/'rq-manager.sh',0o755),
-           'www/rq-manager.js':(srcdir/'rq-manager.js',0o644)}
+           'www/rq-manager2.js':(srcdir/'rq-manager.js',0o644)}
     changed={'usr/bin/qbt-manager.sh','www/Advanced_AiDisk_others.asp'}
     for dest,(source,mode) in added.items():
         assert dest not in original
@@ -40,6 +40,8 @@ with tempfile.TemporaryDirectory() as tmp:
 esac
 ''')
     insert('www/Advanced_AiDisk_others.asp',b'<script src="/qbt-manager.js"></script>',b'\n'+(srcdir/'panel.html').read_bytes())
+    insert('www/Advanced_AiDisk_others.asp', b'function applyRule(){\n\tif(validForm()){',
+           b"\n"+(srcdir/"apply.js").read_bytes())
     for name in changed|{'usr/bin','www'}:
         os.utime(root/name,(original[name][1],)*2)
     expected=inventory(root)
@@ -74,7 +76,7 @@ esac
     assert zlib.crc32(b[:4]+bytes(4)+b[8:64])==struct.unpack_from('>I',b,4)[0]
     table.append(f'{variant} block={block} tuned={tuned} bytes={len(b)} spare={limit-len(b)}')
     assert len(b)<=limit,table
-    (out/f'MI-R3G-Dual-RC1-{variant}.trx').write_bytes(b)
+    (out/f'MI-R3G-Dual-RC2-{variant}.trx').write_bytes(b)
     print(*table,sep='\n')
     (out/'sizes.txt').write_text('\n'.join(table)+'\n')
     (out/'hashes.txt').write_text(''.join(f'{v[2]}  {k}\n' for k,v in sorted(expected.items()) if isinstance(v[2],str) and len(v[2])==64))

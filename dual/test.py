@@ -43,13 +43,33 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not run('list',key+':2e2e',True)
         settings=st['options'].split(':')
         settings[:3]=['13030','14240','23379'];settings[12]='1';settings[14]='5';settings[18]='0';settings[21]='2'
+        assert settings[24:]==['0','256','256','1']
+        volumes=mounts.read_text()
+        mounts.write_text(volumes.splitlines(True)[1])
+        run('save','0::61646d696e::'+':'.join(settings))
+        assert status()['options']==':'.join(settings) and not status()['drive']
+        run('start',bad=True)
+        mounts.write_text(volumes)
         v=key+':'+dest+':61646d696e::'+':'.join(settings)
         run('save',v.replace('14240','13030'),True)
         run('save',v)
         assert status().get('ready')=='1'
+        old=(r/'settings').read_text()
+        (r/'settings').write_text(old.replace(':0:256:256:1 ', ' '))
+        assert status()['options']==':'.join(settings) and status()['ready']=='1'
+        mounts.write_text(volumes.splitlines(True)[1])
+        run('save','0::61646d696e::'+':'.join(settings))
+        mounts.write_text(volumes)
+        assert (r/'settings').read_text()==old
+        run('save',v.replace(':0:256:256:1',':1:128:256:1').replace('23379','14240'),True)
+        run('save',v.replace(':0:256:256:1',':0:256:256:0'),True)
+        run('save',v.replace(':0:256:256:1',':1:12:256:1'),True)
+        assert (r/'settings').read_text()==old
+        print('No-drive persistence, offline binding, RC1 upgrade and validation OK')
         run('boot');wait(alive)
         run('save',v,True)
         args=Path('/proc/'+(s/'pid').read_text().strip()+'/cmdline').read_bytes().split(b'\x00')
+        assert b'--experimental-enable-utp-listen' not in args
         assert b'--fastresume' in args and b'--preallocate' not in args
         assert args[args.index(b'--global-peer-limit')+1]==b'80'
         assert args[args.index(b'--dht-port')+1]==b'23379'
@@ -75,6 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
         run('stop');wait(lambda:not alive())
         run('boot');time.sleep(6)
         assert not alive()
+        settings[24:27]=['1','128','256']
         settings[8]='0'
         settings[10]='0'
         settings[11]='1'
@@ -83,6 +104,10 @@ with tempfile.TemporaryDirectory() as tmp:
         run('start');wait(alive);time.sleep(2)
         assert not run('secret')
         args=Path('/proc/'+(s/'pid').read_text().strip()+'/cmdline').read_bytes()
+        assert b'--experimental-enable-utp-listen' in args
+        env=Path('/proc/'+(s/'pid').read_text().strip()+'/environ').read_bytes()
+        assert b'RQBIT_UTP_RX_KIB=128' in env and b'RQBIT_UTP_TX_KIB=256' in env
+        assert ':37A0 ' in Path('/proc/net/udp').read_text()
         assert b'--disable-dht' in args and b'--preallocate' in args and b'--fastresume' not in args
         assert password.encode() not in args and password not in run('log')
         run('detach',str(drive));assert not alive()

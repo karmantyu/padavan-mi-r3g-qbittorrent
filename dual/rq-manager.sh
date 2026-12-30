@@ -1,5 +1,5 @@
 #!/bin/sh
-# Padavan MI-R3G dual RC1. Trusted private USB volumes only.
+# Padavan MI-R3G dual RC2. Trusted private USB volumes only.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 umask 077
@@ -10,7 +10,7 @@ app=/usr/bin/rqbit
 folder=/usr/bin/qbt-folder
 self=/usr/bin/rq-manager.sh
 mkdir -p "$s" || exit 1
-defaults=3030:4240:23378:40:80:2:6:1:1:1:1:0:0:1:30:3:0:0:1:0:1:1:1:0
+defaults=3030:4240:23378:40:80:2:6:1:1:1:1:0:0:1:30:3:0:0:1:0:1:1:1:0:0:256:256:1
 note() { echo "$*" > "$s/result"; }
 rwfs() { awk '$2=="/mnt/opt" && $3=="ubifs" && $4~/^rw,/{ok=1} END{exit !ok}' /proc/mounts; }
 drives() {
@@ -36,18 +36,23 @@ load() {
     key=; path=; user=61646d696e; pass=; opts=$defaults; token=
     if rwfs && [ -f "$r/settings" ]; then
         IFS=' ' read -r key path opts user pass token < "$r/settings" || return 1
+        [ "$key" != - ] || key=
+        [ "$token" != - ] || token=
+        # Upgrade the 24 RC1 fields in memory. Persist on explicit Save only.
+        if [ "$(echo "$opts" | awk -F: '{print NF}')" = 24 ]; then opts=$opts:0:256:256:1; fi
         [ "$path" != - ] || path=
         [ "$pass" != - ] || pass=
     fi
 }
 parse() {
     echo "$opts" | awk -F: '
-    BEGIN{split("65535 65535 65535 200 512 4 32 4 1 1 1 1 1 1 600 10 1000000 1000000 1 1 1 2 4 1",max," ")}
-    NF!=24 {exit 1}
+    BEGIN{split("65535 65535 65535 200 512 4 32 4 1 1 1 1 1 1 600 10 1000000 1000000 1 1 1 2 4 1 1 1024 1024 1",max," ")}
+    NF!=28 {exit 1}
     {for(i=1;i<=NF;i++) if($i !~ /^(0|[1-9][0-9]*)$/ || $i+0>max[i]+0 ||
       (i<=3 && $i<1024) || ((i<=8 || i==16 || i==23) && !$i) || (i==15 && $i<5)) exit 1
-     if ($1==$2) exit 1}' || return 1
-    IFS=: read -r web tcp udp per global workers blocking init dht persist fast pre auto watch delay retries downrate uprate lsd upnp ipv4 level mb volatile <<END
+     if ($1==$2 || (!$25 && !$28) || ($25 && $9 && $2==$3) || ($24 && $11)) exit 1
+     for(i=26;i<=27;i++) if($i !~ /^(64|128|256|512|1024)$/) exit 1}' || return 1
+    IFS=: read -r web tcp udp per global workers blocking init dht persist fast pre auto watch delay retries downrate uprate lsd upnp ipv4 level mb volatile utp rx tx tcp_on <<END
 $opts
 END
 }
@@ -68,9 +73,9 @@ ready() {
 save() {
     rwfs && [ ! -L "$r" ] && mkdir -p "$r" || return 1
     case "$1" in ''|*[!0-9a-f:]*) return 1;; esac
-    key=${1%%:*}; rest=${1#*:}; path=${rest%%:*}; rest=${rest#*:}
+    newkey=${1%%:*}; rest=${1#*:}; newpath=${rest%%:*}; rest=${rest#*:}
     user=${rest%%:*}; rest=${rest#*:}; pw=${rest%%:*}; opts=${rest#*:}
-    parse && choose || return 1
+    parse || return 1
     valid_hex "$user" && [ "${#user}" -le 48 ] || return 1
     echo "$(hexstr "$user")" | grep -Eq '^[A-Za-z0-9._-]+$' || return 1
     case "$pw" in
@@ -79,6 +84,17 @@ save() {
       *) valid_hex "$pw" && [ "${#pw}" -ge 24 ] && [ "${#pw}" -le 96 ] || return 1
          pass=$pw ;;
     esac
+    # 0 preserves the previous binding, even if its volume is currently absent.
+    if [ "$newkey" = 0 ]; then
+        [ -z "$newpath" ] || return 1
+    else
+        key=$newkey; path=$newpath
+        choose && bind_folder || return 1
+    fi
+    printf '%s %s %s %s %s %s\n' "${key:--}" "${path:--}" "$opts" "$user" "${pass:--}" "${token:--}" > "$r/settings.new" &&
+        mv "$r/settings.new" "$r/settings"
+}
+bind_folder() {
     mkdir -p "$slot" || return 1
     if [ ! -e "$slot/id" ] && [ ! -L "$slot/id" ]; then
         cat /proc/sys/kernel/random/uuid > "$slot/id" || return 1
@@ -86,8 +102,6 @@ save() {
     [ -f "$slot/id" ] && [ ! -L "$slot/id" ] || return 1
     token=$(head -c 37 "$slot/id")
     echo "$token" | grep -Eq '^[0-9a-f-]{36}$' && [ "${#token}" = 36 ] || return 1
-    printf '%s %s %s %s %s %s\n' "$key" "${path:--}" "$opts" "$user" "${pass:--}" "$token" > "$r/settings.new" &&
-        mv "$r/settings.new" "$r/settings"
 }
 status() {
     echo "options=$opts"
@@ -132,8 +146,16 @@ launch() {
     lan=$(nvram get lan_ipaddr)
     case "$lan" in ''|0.*|*[!0-9.]*) note "LAN address missing"; return 1;; esac
     for p in "$web" "$tcp"; do
+        [ "$p" != "$tcp" ] || [ "$tcp_on" = 1 ] || continue
         if awk -v x="$(printf ':%04X' "$p")" '$4=="0A" && $2 ~ (x "$"){ok=1} END{exit !ok}' /proc/net/tcp; then
             note "TCP port $p in use"; return 1
+        fi
+    done
+    for p in "$tcp" "$udp"; do
+        if { [ "$p" = "$tcp" ] && [ "$utp" = 1 ]; } || { [ "$p" = "$udp" ] && [ "$dht" = 1 ]; }; then
+            if awk -v x="$(printf ':%04X' "$p")" '$2 ~ (x "$"){ok=1} END{exit !ok}' /proc/net/udp; then
+                note "UDP port $p in use"; return 1
+            fi
         fi
     done
     export HOME="$slot" XDG_CONFIG_HOME="$slot/config" XDG_DATA_HOME="$slot/data" XDG_CACHE_HOME="$slot/cache" XDG_STATE_HOME="$slot/state" TMPDIR="$slot/tmp"
@@ -144,6 +166,11 @@ launch() {
     case "$level" in 0) loglevel=error;; 1) loglevel=warn;; 2) loglevel=info;; esac
     export RQBIT_LOG_LEVEL_CONSOLE="$loglevel"
     set -- --http-api-listen-addr "$lan:$web" --listen-port "$tcp" --peer-limit "$per" --global-peer-limit "$global" --worker-threads "$workers" --max-blocking-threads "$blocking" --concurrent-init-limit "$init"
+    [ "$tcp_on" = 1 ] || set -- "$@" --disable-tcp-listen --disable-tcp-connect
+    if [ "$utp" = 1 ]; then
+        export RQBIT_UTP_RX_KIB="$rx" RQBIT_UTP_TX_KIB="$tx"
+        set -- "$@" --experimental-enable-utp-listen
+    fi
     if [ "$dht" = 1 ]; then
         set -- "$@" --dht-port "$udp"
         [ "$persist" = 1 ] || set -- "$@" --disable-dht-persistence
