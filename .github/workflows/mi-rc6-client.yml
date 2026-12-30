@@ -1,0 +1,54 @@
+name: MI-R3G dual RC6 uTP client
+on:
+  push:
+    branches: ['build/mi-dual-rc6-client*']
+    paths: [dual/lan.py, dual/utp.py, .github/workflows/mi-rc6-client.yml]
+permissions:
+  contents: read
+jobs:
+  cross:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: karmantyu/padavan-asus-firmware
+          ref: f44330e07f4e97dc802641c7e5b7011aa626f123
+          path: experiment
+          persist-credentials: false
+      - run: cp -r experiment/rqbit rqbit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Toolchain and source
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-user squashfs-tools
+          rustup toolchain install nightly --profile minimal --component rust-src
+          curl --retry 3 -fsSL https://downloads.openwrt.org/releases/24.10.2/targets/ramips/mt7621/openwrt-toolchain-24.10.2-ramips-mt7621_gcc-13.3.0_musl.Linux-x86_64.tar.zst -o sdk.tar.zst
+          echo '3f6c218f2405ba34804cab499b4978e42eaed5c8353a7283bf8893eb78137921  sdk.tar.zst' | sha256sum -c -
+          tar --zstd -xf sdk.tar.zst
+          git init -q upstream
+          git -C upstream fetch --depth 1 https://github.com/ikatson/rqbit.git 4309d38769ef93f6ee4f01a1ab147009a197fa8f
+          git -C upstream checkout --detach FETCH_HEAD
+          cd upstream
+          curl --retry 3 -fsSL https://static.crates.io/crates/librqbit-utp/librqbit-utp-0.7.0.crate -o utp.tar.gz
+          echo '4f3bfdc73944bc76cab24d5690a98816770040a654c449edf5ff2b9ba22626aa  utp.tar.gz' | sha256sum -c -
+          tar xzf utp.tar.gz
+          python3 ../rqbit/port.py
+          python3 ../dual/utp.py
+          python3 ../dual/lan.py
+      - name: Compile static MIPS32r2 with embedded WebUI
+        run: bash rqbit/cross.sh
+      - name: Check CLI and serve the embedded WebUI under QEMU
+        run: bash rqbit/test.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rqbit-dual-rc6
+          path: out/
+          if-no-files-found: error
+
