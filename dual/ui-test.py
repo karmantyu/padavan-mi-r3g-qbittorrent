@@ -10,6 +10,8 @@ asp=(root/'Advanced_AiDisk_others.asp').read_text(errors='replace')
 handler=asp[asp.index('function applyRule(){'):asp.index('function validForm(){')]
 handler=handler.replace('if(validForm()){','if(validForm()){\n'+(here/'apply.js').read_text())
 qb=asp[asp.index('<table class="table" id="qbt_panel"'):asp.index('<script src="/qbt-manager.js"></script>')]+'<script src="/storage3.js"></script><script src="/qbt-manager.js"></script>'
+from login_markup import use_page_apply
+qb=use_page_apply(qb)
 key='a'*32
 vol='volume='+key+'|ext4|/media/Transcend\n'
 binding=''
@@ -35,7 +37,14 @@ with sync_playwright() as pw:
             state['running']='running=1\n';body='accepted'
         elif op=='port':
             state['qb']=args['value'][0];body='accepted'
-        elif op=='status':body=state.get('qb_run','')+'port='+state.get('qb','9080')+'\npeerport=51413\nrwfs=1\nversion=5.3.1\nusb=1\nchosen='+key+'\nfolder='+b'down/qbittorrent'.hex()+'\n'+vol
+        elif op=='access':
+            if state.get('deny'):return r.fulfill(body='failed',content_type='text/plain')
+            state['access']=args['value'][0]
+            policy=state['access'].split(':')[0]
+            state['policy']='result=access completed.\npolicy='+('false' if policy=='off' else 'true')+'\nnets='+policy+'\n'
+            state['wait']=True
+            body='accepted'
+        elif op=='status':body=('busy=1\n' if state.pop('wait',False) else state.get('policy',''))+state.get('qb_run','')+'port='+state.get('qb','9080')+'\npeerport=51413\nrwfs=1\nversion=5.3.1\nusb=1\nchosen='+key+'\nfolder='+b'down/qbittorrent'.hex()+'\n'+vol
         elif op in ('list','rq_list'):
             dest=args['value'][0].split(':')[1]
             body='OK\n'+('646f776e' if not dest else b'rqbit'.hex())+'\n'
@@ -59,12 +68,21 @@ with sync_playwright() as pw:
     r.fulfill(body='<meta charset=utf-8><link href="/bootstrap.min.css" rel="stylesheet"><link href="/main.css" rel="stylesheet"><script src="/jquery.js"></script><script>var $j=jQuery.noConflict(),applied=0;function validForm(){return true;}function showLoading(){}'+handler+'</script><form name="form" style="width:725px"><input type=hidden name=action_mode><input type=hidden name=current_page><input type=hidden name=next_page>'+qb+(here/'panel.html').read_text()+'</form><script>document.form.submit=function(){applied++}</script><button id="apply" onclick="applyRule()">Apply</button>',content_type='text/html')
  p.route('**/*',serve)
  p.goto('http://padavan.test/')
+ assert not p.get_by_text('Apply access settings',exact=True).count()
+ for sel in ['#qb_disable','#rq_random']:
+    assert p.locator(sel).evaluate("""box=>{
+      const range=document.createRange()
+      range.selectNodeContents(box.nextSibling)
+      const t=range.getBoundingClientRect(), c=box.getBoundingClientRect()
+      return t.left>=c.right && t.top<c.bottom && t.bottom>c.top
+    }"""),sel
+ p.check('#rq_random')
  p.fill('#rq_0','3300')
  p.fill('#rq_1','4241')
  p.fill('#rq_2','4241')
  p.click('#apply')
  p.wait_for_function('applied===1')
- assert sent[-1].startswith('0::61646d696e::3300:4241:4241:')
+ assert sent[-1].startswith('0::61646d696e:0:3300:4241:4241:')
  p.reload()
  p.wait_for_function("document.getElementById('rq_0').value==='3300'")
  assert not p.locator('#rq_buffers').is_visible()
@@ -195,13 +213,27 @@ with sync_playwright() as pw:
  state['qb_run']='running=1\nprofile=1\n'
  p.reload()
  p.wait_for_function("document.getElementById('qb_status').textContent.includes('Running') && document.getElementById('rq_status').textContent.includes('Running')")
- for sel in ['#qb_watch','#qb_auto','#qb_port','#qb_nets','#qb_access','#qbt_panel [data-op=port]','#qbt_panel [data-op=access]','#rq_0','#rq_12','#rq_13']:
+ for sel in ['#qb_watch','#qb_auto','#qb_port','#qb_nets','#qb_access','#qbt_panel [data-op=port]','#rq_0','#rq_12','#rq_13']:
     assert p.is_disabled(sel),sel
  assert p.is_enabled('#qbt_panel [data-op=stop]') and p.is_enabled('#rq_stop')
  state['qb_run']='profile=1\n'
  p.reload()
  p.wait_for_function("document.getElementById('qb_status').textContent.includes('Stopped')")
  assert p.is_enabled('#qb_port') and p.is_enabled('#qb_auto') and p.is_enabled('#qb_watch')
+ p.select_option('#qb_access','edit')
+ p.fill('#qb_nets','192.168.0.0/24, 127.0.0.0/24')
+ p.click('#apply')
+ p.wait_for_function('applied===1')
+ assert state['access']=='192.168.0.0/24,127.0.0.0/24:keep:new'
+ state['deny']=True
+ p.select_option('#qb_access','off')
+ with p.expect_event('dialog'):
+    p.click('#apply')
+ assert p.evaluate('applied')==1 and p.input_value('#qb_access')=='off'
+ state['deny']=False
+ p.click('#apply')
+ p.wait_for_function('applied===2')
+ assert state['access']=='off:keep:new'
  p.goto('http://padavan.test/storage')
  p.wait_for_function("document.getElementById('d_clean').disabled===false")
  assert p.inner_text('#d_space')=='Total 83.44 MiB · Used 8.77 MiB · Available 70.37 MiB · Reserved 4.29 MiB',repr(p.inner_text('#d_space'))

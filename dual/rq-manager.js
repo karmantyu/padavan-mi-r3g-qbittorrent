@@ -163,7 +163,6 @@
         saveSettings(next);
         return false;
     };
-    el('apply_access').click(function(){saveSettings(function(){refresh(false);});});
     el('access').change(target);
     el('secret').click(function(){post('secret').done(function(x){alert($.trim(x)||'No temporary password.');});});
     var liveLog=false, logSeq=0;

@@ -105,7 +105,7 @@
         panel.find('[data-op="initvol"]').toggle(!!status.empty);
         disable('start', !ready || running); disable('stop', !running && !status.pending); disable('restart', !running || !ready);
         disable('import', !ready || !status.source); disable('remove', !status.imported || !status.legacy);
-        disable('secret', !running); disable('recover', !ready || !status.profile); disable('access', !status.profile);
+        disable('secret', !running); disable('recover', !ready || !status.profile);
         $('#qb_watch').prop('checked', status.watch !== '0');
         drawRuntime(status);
         $('#qb_applied').text('Last preset: ' + (status.preset || 'custom') + '. Edit individual values in WebUI.');
@@ -113,10 +113,54 @@
         $.each(['preset', 'nativelog', 'clearlogs'], function (_, op) { disable(op, running || status.pending || !status.profile); });
         disable('watch', !status.rwfs);
         if (running || status.pending) {
-            panel.find('input,select,[data-op="port"],[data-op="access"],[data-op="recover"],[data-op="import"],[data-op="remove"],[data-op="format"],[data-op="initvol"]').prop('disabled', true);
+            panel.find('input,select,[data-op="port"],[data-op="recover"],[data-op="import"],[data-op="remove"],[data-op="format"],[data-op="initvol"]').prop('disabled', true);
         }
         $('#qb_result').text(status.result || '');
     }
+    var savingAccess = false;
+    window.qbBeforeApply = function (next) {
+        if (savingAccess) return false;
+        if (!state.version || state.running || state.pending || state.busy) return true;
+        var bypass = $('#qb_access').val() === 'edit';
+        var policy = bypass ? window.padavanNetworks($('#qb_nets').val()) : 'off';
+        if (!policy) { alert('Enter IPv4 CIDR networks separated by commas.'); return false; }
+        if (bypass === (state.policy === 'true') &&
+            (!bypass || policy === window.padavanNetworks(state.nets || ''))) return true;
+        if (!state.profile) { alert('Start qBittorrent once or import a profile first.'); return false; }
+        if (bypass && !confirm('Devices in ' + policy + ' can control qBittorrent without a WebUI password. Continue?')) return false;
+        savingAccess = true;
+        var locked = panel.find('button,input,select').filter(':enabled').prop('disabled', true);
+        var result = $('#qb_result').text('Saving WebUI access settings...');
+        function finish(ok) {
+            savingAccess = false;
+            locked.prop('disabled', false);
+            result.text(ok ? 'WebUI access saved.' : 'Could not verify WebUI access. Check the profile and retry.');
+            if (ok) {
+                state.policy = String(bypass);
+                state.nets = bypass ? policy : '';
+                $('#qb_policy').text(bypass ? 'Login bypass: ' + policy : 'Password required');
+                next();
+            } else alert(result.text());
+        }
+        // The CGI accepts a background job. Verify the persisted policy before submitting the form.
+        function verify(left) {
+            request('status').done(function (reply) {
+                if (/^busy=1$/m.test(reply) && left) {
+                    setTimeout(function () { verify(left - 1); }, 300);
+                    return;
+                }
+                var nets = /^nets=(.*)$/m.exec(reply);
+                finish(!/^busy=1$/m.test(reply) && /^result=access completed\.$/m.test(reply) &&
+                    (bypass ? /^policy=true$/m.test(reply) && nets && window.padavanNetworks(nets[1]) === policy :
+                              /^policy=false$/m.test(reply)));
+            }).fail(function () { finish(false); });
+        }
+        request('access', policy + ':keep:new').done(function (reply) {
+            if ($.trim(reply) === 'accepted') verify(30);
+            else finish(false);
+        }).fail(function () { finish(false); });
+        return false;
+    };
     function refresh() {
         request('status').done(function (reply) {
             var s = {volumes: []};
@@ -205,7 +249,7 @@
             if (!agree(conflicts({port:value},rqPorts))) return;
         }
         if (op === 'remove' && !confirm('Uninstall only the Entware qBittorrent package? Verify the native torrent list and paths first.')) return;
-        if (op === 'import' || op === 'recover' || op === 'access') {
+        if (op === 'import' || op === 'recover') {
             policy = op === 'import' ? $('#qb_import').val() : $('#qb_access').val();
             if (op === 'recover') {
                 if (!confirm('Reset the native WebUI password and restart the native client?')) return;

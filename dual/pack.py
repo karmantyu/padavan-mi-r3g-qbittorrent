@@ -54,8 +54,10 @@ esac
     settings.write_bytes(pos.replace(marker,(srcdir/'rwfs.html').read_bytes()+marker))
     page=root/'www/Advanced_AiDisk_others.asp'
     anchor=b'<script src="/qbt-manager.js"></script>'
+    from login_markup import use_page_apply
+    page.write_bytes(use_page_apply(page.read_bytes().decode('latin1')).encode('latin1'))
     assert page.read_bytes().count(anchor)==1
-    page.write_bytes(page.read_bytes().replace(anchor,b'<script src="/storage3.js"></script>\n'+anchor+b'\n'+(srcdir/'panel.html').read_bytes()))
+    page.write_bytes(page.read_bytes().replace(anchor,b'<script src="/storage3.js"></script>\n<script src="/qbt-manager.js?v=2"></script>'+b'\n'+(srcdir/'panel.html').read_bytes()))
     insert('www/Advanced_AiDisk_others.asp', b'function applyRule(){\n\tif(validForm()){',
            b"\n"+(srcdir/"apply.js").read_bytes())
     for name in changed|{'usr/bin','www'}:

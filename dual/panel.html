@@ -10,6 +10,8 @@
 #qb_nets, #rq_nets {width:95%;max-width:440px}
 #rq_ports label, #rq_buf label {display:flex;align-items:center;flex-wrap:wrap}
 #rq_result, #qb_result {overflow-wrap:anywhere}
+#rq_panel label.login-check, #qbt_panel label.login-check {display:flex;align-items:center}
+#rq_panel #rq_random, #qbt_panel #qb_disable {flex:none;width:auto;height:auto;margin:0 5px 0 0}
 </style>
 <table class="table" id="rq_panel">
 <tr><th colspan="2">rqbit 9.1.0 (built into firmware)</th></tr>
@@ -45,8 +47,7 @@
 <input class="rq_edit" style="width:120px" id="rq_user" maxlength="24" autocomplete="off" aria-label="Username">
 <input class="rq_edit" style="width:220px" id="rq_pass" type="password" maxlength="48" autocomplete="new-password" placeholder="Leave blank to keep current">
 
-<label><input class="rq_edit" type="checkbox" id="rq_random"> Generate password on each start</label>
-<button type="button" id="rq_apply_access" class="rq_edit" title="Saves all pending rqbit settings">Apply access settings</button>
+<label class="login-check"><input class="rq_edit" type="checkbox" id="rq_random"> Generate password on each start</label>
 <button type="button" id="rq_secret">Show temporary password</button>
 </td></tr>
 <tr><th>Peer protocols</th><td id="rq_proto"></td></tr>
