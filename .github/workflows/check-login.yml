@@ -1,0 +1,30 @@
+name: Test login controls
+on:
+  push:
+    branches: ['test/login-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52838410969
+          github-token: ${{ github.token }}
+          name: base-standard
+          path: base
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y squashfs-tools python3-venv
+          (cd base && sha256sum -c *SHA256SUMS)
+          unsquashfs -quiet -no-progress -o 1310720 -d optroot base/*.trx www
+          python3 -m py_compile dual/pack.py
+          for f in dual/*.js; do node --check "$f"; done
+          python3 -m venv .venv
+          .venv/bin/pip install -q playwright==1.51.0
+          CHROME="$(command -v google-chrome)" .venv/bin/python dual/ui-test.py
