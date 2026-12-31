@@ -112,6 +112,9 @@
         $('#qb_logging').text(status.logging === 'custom' ? 'Custom path. Viewer shows native logs only.' : 'Native logs (filtered)');
         $.each(['preset', 'nativelog', 'clearlogs'], function (_, op) { disable(op, running || status.pending || !status.profile); });
         disable('watch', !status.rwfs);
+        if (running || status.pending) {
+            panel.find('input,select,[data-op="port"],[data-op="access"],[data-op="recover"],[data-op="import"],[data-op="remove"],[data-op="format"],[data-op="initvol"]').prop('disabled', true);
+        }
         $('#qb_result').text(status.result || '');
     }
     function refresh() {

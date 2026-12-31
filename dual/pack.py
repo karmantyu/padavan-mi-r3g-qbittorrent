@@ -1,4 +1,4 @@
-"""Assemble Dual RC8.1 with the rebuilt kernel and verify every unpacked entry."""
+"""Assemble Dual v1.0.0 with the rebuilt kernel and verify every unpacked entry."""
 from pathlib import Path
 import runpy, os, sys, struct, zlib, hashlib, subprocess, tempfile, shutil
 lib=runpy.run_path("tools/clean-image.py")
@@ -92,7 +92,7 @@ esac
     assert zlib.crc32(b[:4]+bytes(4)+b[8:64])==struct.unpack_from('>I',b,4)[0]
     table.append(f'{variant} block={block} tuned={tuned} bytes={len(b)} spare={limit-len(b)}')
     assert len(b)<=limit,table
-    (out/f'MI-R3G-Dual-RC8.1-{variant}.trx').write_bytes(b)
+    (out/f'MI-R3G-Dual-v1.0.0-{variant}.trx').write_bytes(b)
     print(*table,sep='\n')
     (out/'sizes.txt').write_text('\n'.join(table)+'\n')
     (out/'hashes.txt').write_text(''.join(f'{v[2]}  {k}\n' for k,v in sorted(expected.items()) if isinstance(v[2],str) and len(v[2])==64))

@@ -1,6 +1,6 @@
 <table class="table" id="dual8" style="display:none">
 <tr><th colspan="2" style="background-color: #E3E3E3;">Internal storage</th></tr>
-<tr><th style="width:34%">RWFS</th><td><div id="d_space"></div><button type="button" id="d_refresh">Refresh</button></td></tr>
+<tr><th style="width:20%">RWFS</th><td><div id="d_space"></div><button type="button" id="d_refresh">Refresh</button> <small id="d_note" role="status"></small></td></tr>
 <tr><th>Native profiles</th><td><div id="d_sizes"></div><small>Directory usage (du) may differ from UBIFS usage (df) due to compression. rqbit sessions and logs on USB are excluded.</small></td></tr>
 <tr><th>Local backup</th><td>
 <div id="d_copy"></div>
@@ -9,7 +9,6 @@
 <div>One copy on the same NAND. Contains credentials. USB sessions and downloads are excluded. Copy /mnt/opt/.dual-backup via SFTP before formatting.</div>
 </td></tr>
 <tr><th>Entware</th><td><div id="d_legacy"></div><button type="button" id="d_clean" disabled>Remove Entware</button></td></tr>
-<tr><th>Last action</th><td id="d_note" role="status"></td></tr>
 </table>
 <script>
 (function($){$(function(){
@@ -20,6 +19,7 @@
  function failed(){busy=false;$('#d_refresh').prop('disabled',false);note.text('Request failed. Refresh to check storage.');}
  function lock(){busy=true;panel.find('button').prop('disabled',true);}
  function refresh(message){
+   if(!message)note.text("Refreshing…");
    lock();
    request('list','a800').done(function(data){
      var s={};items=[];
@@ -31,10 +31,11 @@
      $('#d_legacy').text(s.legacy?'Detected · /mnt/opt/ · '+items.join(', '):'Not detected');
      busy=false;$('#d_refresh').prop('disabled',false);
      var ready=s.ready&&!s.interrupted;
+     panel.find('button').not('#d_refresh').attr('title',ready?'':'Stop both clients and disable Optware. Check for nested mounts.');
      $('#d_clean').prop('disabled',!ready||!s.legacy);
      $('#d_save').prop('disabled',!ready);
      $('#d_restore').prop('disabled',!ready||!s.snapshot);
-     note.text(s.interrupted?'Interrupted operation. Inspect .dual-stage and .dual-previous via SSH.':message|| (ready?'Ready':'Stop both clients and disable Optware. Check for nested mounts.'));
+     note.text(s.interrupted?'Interrupted operation. Inspect .dual-stage and .dual-previous via SSH.':message|| ('Updated '+new Date().toLocaleTimeString()));
    }).fail(failed);
  }
  function act(code){

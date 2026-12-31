@@ -1,3 +1,15 @@
+# Xiaomi MI-R3G Dual v1.0.0
+
+Padavan 3.4.4.0-107 · [e4f4800a1](https://github.com/andro0045/padavan-ng/commit/e4f4800a12eb670a75d42ff778671da9f91f885e) · qBittorrent 5.3.1 · rqbit 9.1.0
+
+[Stable firmware](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/dual-v1.0.0) · [Usage and build notes](dual/README.md) · [Sources](NOTICES.md)
+
+Original NAND MI-R3G only. Choose standard unless deliberately overclocking. Do not install on MI-R3G v2. Back up profiles separately before upgrading. Keep both WebUIs on a trusted LAN. Use distinct ports and download folders for concurrent use.
+
+Csak az eredeti NAND-os MI-R3G modellre. Frissítés előtt állítsd le mindkét klienst és mentsd a beállításokat, a natív profilokat és az USB-munkameneteket. Ne formázd az RWFS-t. Frissítés után Ctrl+F5. A két kliens beállításai külön-külön, leállítás után módosíthatók.
+
+## Historical qBittorrent-only release notes
+
 # Xiaomi MI-R3G with native qBittorrent 5.3.1
 
 [v1.0.0-rc.3 · Pre-release](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.3) · [Magyar telepítés](docs/TELEPITES.md) · [Installation](docs/INSTALL.md) · [Build guide](docs/BUILD.md) · [Sources and notices](NOTICES.md)

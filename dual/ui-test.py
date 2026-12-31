@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     if path=='qbt.cgi':
         assert r.request.headers.get('x-padavan-qbt')=='1'
         args=parse_qs(r.request.post_data);op=args['op'][0]
-        if op=='rq_list' and args.get('value')==['a800']:body='total=85440\nused=8980\nfree=72062\nqbittorrent-native=12093\nrqbit-native=4\nready=1\nlegacy=1\nitem=bin\n'
+        if op=='rq_list' and args.get('value')==['a800']:body='total=85440\nused=8980\nfree=72062\nqbittorrent-native=12093\nrqbit-native='+state.get('size','4')+'\nready=1\nlegacy=1\nitem=bin\n'
         elif op=='rq_status':body='rwfs=1\nrange=192.168.0.0/24\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
         elif op=='rq_secret':body='test-temporary'
         elif op=='rq_stop':
@@ -35,7 +35,7 @@ with sync_playwright() as pw:
             state['running']='running=1\n';body='accepted'
         elif op=='port':
             state['qb']=args['value'][0];body='accepted'
-        elif op=='status':body='port='+state.get('qb','9080')+'\npeerport=51413\nrwfs=1\nversion=5.3.1\nusb=1\nchosen='+key+'\nfolder='+b'down/qbittorrent'.hex()+'\n'+vol
+        elif op=='status':body=state.get('qb_run','')+'port='+state.get('qb','9080')+'\npeerport=51413\nrwfs=1\nversion=5.3.1\nusb=1\nchosen='+key+'\nfolder='+b'down/qbittorrent'.hex()+'\n'+vol
         elif op in ('list','rq_list'):
             dest=args['value'][0].split(':')[1]
             body='OK\n'+('646f776e' if not dest else b'rqbit'.hex())+'\n'
@@ -192,6 +192,16 @@ with sync_playwright() as pw:
  assert 'Seeding: 1' in p.inner_text('#rq_torrents')
  assert '1.00 MiB/s' in p.inner_text('#rq_speeds')
  assert '1h 1m 41s' in p.inner_text('#rq_uptime')
+ state['qb_run']='running=1\nprofile=1\n'
+ p.reload()
+ p.wait_for_function("document.getElementById('qb_status').textContent.includes('Running') && document.getElementById('rq_status').textContent.includes('Running')")
+ for sel in ['#qb_watch','#qb_auto','#qb_port','#qb_nets','#qb_access','#qbt_panel [data-op=port]','#qbt_panel [data-op=access]','#rq_0','#rq_12','#rq_13']:
+    assert p.is_disabled(sel),sel
+ assert p.is_enabled('#qbt_panel [data-op=stop]') and p.is_enabled('#rq_stop')
+ state['qb_run']='profile=1\n'
+ p.reload()
+ p.wait_for_function("document.getElementById('qb_status').textContent.includes('Stopped')")
+ assert p.is_enabled('#qb_port') and p.is_enabled('#qb_auto') and p.is_enabled('#qb_watch')
  p.goto('http://padavan.test/storage')
  p.wait_for_function("document.getElementById('d_clean').disabled===false")
  assert p.inner_text('#d_space')=='Total 83.44 MiB · Used 8.77 MiB · Available 70.37 MiB · Reserved 4.29 MiB',repr(p.inner_text('#d_space'))
@@ -199,4 +209,10 @@ with sync_playwright() as pw:
  assert p.inner_text('#dual8 tr:first-child th')=='Internal storage'
  assert p.locator('#dual8 tr:first-child th').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(227, 227, 227)'
  assert p.is_disabled('#d_restore') and not errors,errors
+ state['size']='32'
+ p.click('#d_refresh')
+ p.wait_for_function("document.getElementById('d_sizes').textContent.includes('32 KiB')")
+ assert 'Updated' in p.inner_text('#d_note') and 'Last action' not in p.inner_text('#dual8')
+ assert p.is_enabled('#d_refresh') and not errors,errors
+ print('Storage refresh, new size, timestamp and runtime locks OK')
  b.close()
