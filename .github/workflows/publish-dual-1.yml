@@ -1,0 +1,65 @@
+name: Publish verified MI-R3G Dual v1.0.0
+on:
+  push:
+    branches: ['publish/mi-dual-1-2']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: dual-v1.0.0
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52950561912
+          pattern: MI-R3G-Dual-v1.0.0-*
+          path: builds
+      - name: Verify binaries, publish and check downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          for v in standard oc1100; do
+            d=builds/MI-R3G-Dual-v1.0.0-$v
+            (cd "$d"; sha256sum -c SHA256SUMS)
+            cp "$d"/*.trx "$d"/*.config release/
+          done
+          cp "$d/LICENSE" release/rqbit-LICENSE.txt
+          cp "$d/README.md" release/README.md
+          cd release
+          cat >SHA256SUMS <<'EOF'
+          1e5a444a365a72c8035e30191d5778fbe12db2b1731366b7b375d10f124d592f  MI-R3G-Dual-v1.0.0-standard.trx
+          eb983dfd1b365f68c4810d703cb40404c084ac5624514e2bbd67a29abdb4cd46  MI-R3G-Dual-v1.0.0-oc1100.trx
+          EOF
+          sha256sum -c SHA256SUMS
+          sha256sum *.config README.md rqbit-LICENSE.txt >> SHA256SUMS
+          cat >../notes.md <<'EOF'
+          **Xiaomi MI-R3G Dual v1.0.0** · Padavan 3.4.4.0-107 (e4f4800a1) · qBittorrent 5.3.1 + rqbit 9.1.0
+
+          Only for the original NAND Xiaomi Mi Router 3G. Never install on R3G v2. Standard is recommended. OC1100 is optional overclocking and may cause instability.
+
+          - Both clients can run concurrently with separate ports and download folders. Stop the relevant client before editing its settings.
+          - Internal storage now uses a narrower label column, shows the refresh time and reports small profiles in KiB.
+          - Back up settings, native profiles and USB sessions before upgrading. Keep RWFS intact, then hard-refresh the browser. Restrict WebUI access to trusted networks.
+          - RC8.1 was observed running both clients on hardware. The final UI changes passed automated browser and MIPS emulation tests. The final images have not been independently boot-tested.
+
+          **Magyarul** · Csak eredeti NAND-os MI-R3G routerhez. Frissítés előtt állítsd le mindkét klienst, készíts mentést a profilokról és az USB-munkamenetekről. Ne formázd az RWFS-t. Frissítés után Ctrl+F5. Beállítások módosításához csak az érintett klienst kell leállítani.
+
+          [Build and tests](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/actions/runs/52950561912) · [Sources and build notes](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/tree/cbf89cdf6975a58a6ccb2283c7c18677606f5d3a/dual)
+          EOF
+          gh api "repos/$GH_REPO/releases" --jq '.[:3][]|[.tag_name,.draft,.target_commitish]'
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --draft --title "Xiaomi MI-R3G Dual v1.0.0 · Padavan 107 · qBittorrent + rqbit" --notes-file ../notes.md ./*
+          fi
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          mkdir ../verify
+          gh release download "$TAG" --dir ../verify
+          cmp SHA256SUMS ../verify/SHA256SUMS
+          (cd ../verify && sha256sum -c SHA256SUMS)
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
