@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     if path=='qbt.cgi':
         assert r.request.headers.get('x-padavan-qbt')=='1'
         args=parse_qs(r.request.post_data);op=args['op'][0]
-        if op=='rq_list' and args.get('value')==['a800']:body='total=40960\nused=10240\nfree=30720\nready=1\nlegacy=1\nitem=bin\n'
+        if op=='rq_list' and args.get('value')==['a800']:body='total=85440\nused=8980\nfree=72062\nqbittorrent-native=12093\nrqbit-native=4\nready=1\nlegacy=1\nitem=bin\n'
         elif op=='rq_status':body='rwfs=1\nrange=192.168.0.0/24\nresult=Folder saved\n'+state.get('running','')+'user=61646d696e\n'+state['disk']+binding+'options='+state['opts']+'\nlan=192.168.0.6\n'
         elif op=='rq_secret':body='test-temporary'
         elif op=='rq_stop':
@@ -72,7 +72,7 @@ with sync_playwright() as pw:
  for client,title in [('qbt','qBittorrent'),('rq','rqbit 9.1.0')]:
     h=p.locator('#'+client+'_panel th').first
     assert h.inner_text()==title+' (built into firmware)'
-    assert h.evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(224, 239, 249)'
+    assert h.evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(227, 227, 227)'
  p.check('#rq_24')
  assert p.is_visible('#rq_buffers') and p.is_enabled('#rq_26')
  p.select_option('#rq_26','512')
@@ -194,6 +194,9 @@ with sync_playwright() as pw:
  assert '1h 1m 41s' in p.inner_text('#rq_uptime')
  p.goto('http://padavan.test/storage')
  p.wait_for_function("document.getElementById('d_clean').disabled===false")
- assert '30.00 MiB' in p.inner_text('#d_space')
+ assert p.inner_text('#d_space')=='Total 83.44 MiB · Used 8.77 MiB · Available 70.37 MiB · Reserved 4.29 MiB'
+ assert p.inner_text('#d_sizes')=='qBittorrent 11.81 MiB · rqbit 4 KiB'
+ assert p.inner_text('#dual8 tr:first-child th')=='Internal storage'
+ assert p.locator('#dual8 tr:first-child th').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(227, 227, 227)'
  assert p.is_disabled('#d_restore') and not errors,errors
  b.close()

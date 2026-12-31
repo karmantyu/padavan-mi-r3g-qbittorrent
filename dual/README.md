@@ -1,6 +1,6 @@
-# MI-R3G Dual RC8 – experimental build
+# MI-R3G Dual RC8.1 – experimental build
 
-Use only the two Dual RC8 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
+Use only the two Dual RC8.1 artifacts of the packaging workflow. The first stage emits intermediate qBittorrent-only images with a partial HTTP handler. Never flash those intermediates.
 
 1. The kernel workflow builds both clock variants with the original RC4 configuration, changing the SquashFS fragment count to three. It extends the existing local administrator POST handler and reuses the verified RC7 rqbit CLI with embedded WebUI in stage two.
 2. The packaging workflow consumes the pinned run's artifacts, verifies checksums, runs QEMU service tests with the MI-R3G BusyBox shell and isolated mounts and exercises the panel with the firmware's jQuery and simulated HTTP responses. The XZ encoder adapter runs only on the build host. The rebuilt kernel is retained. The final image uses 1 MiB SquashFS blocks. The build compares all unpacked entries and enforces the 20 MiB limit, uImage CRCs and original qBittorrent binary.
@@ -46,3 +46,6 @@ Active page refresh is every ten seconds. The current log follows new entries, w
 
 ## RC8
 Padavan 107. Administration > Settings reports RWFS and profile usage. Stop both clients before changes. Local backup replaces one copy in /mnt/opt/.dual-backup, including credentials. Copy it privately off device before formatting. USB session files and downloads are excluded. Restore replaces only profiles present in the copy. Never delete .dual-stage or .dual-previous without inspecting interrupted operations. Entware removal deletes the listed directories including any personal files. Disable Optware and unmount /opt first. Shutdown attempts a normal RWFS unmount when idle.
+
+## RC8.1
+Use native Padavan section headers. Show sub-MiB profiles in KiB and separate available and reserved space. Same RC8 base images and client binaries.

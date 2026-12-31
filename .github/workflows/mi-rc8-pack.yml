@@ -1,4 +1,4 @@
-name: MI-R3G Dual RC8 - integration and image tests
+name: MI-R3G Dual RC8.1 - integration and image tests
 on:
   push:
     branches: ['build/mi-dual-rc8-pack*']
@@ -60,7 +60,7 @@ jobs:
           cat results/sizes.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: MI-R3G-Dual-RC8-${{ matrix.variant }}
+          name: MI-R3G-Dual-RC8.1-${{ matrix.variant }}
           path: results/
           if-no-files-found: error
 

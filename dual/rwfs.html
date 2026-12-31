@@ -1,7 +1,7 @@
 <table class="table" id="dual8" style="display:none">
-<tr><th colspan="2" style="background:#e0eff9;color:#134b70;border-left:4px solid #087ab8">Internal storage · Dual RC8</th></tr>
+<tr><th colspan="2" style="background-color: #E3E3E3;">Internal storage</th></tr>
 <tr><th style="width:34%">RWFS</th><td><div id="d_space"></div><button type="button" id="d_refresh">Refresh</button></td></tr>
-<tr><th>Native profiles</th><td id="d_sizes"></td></tr>
+<tr><th>Native profiles</th><td><div id="d_sizes"></div><small>Directory usage (du) may differ from UBIFS usage (df) due to compression. rqbit sessions and logs on USB are excluded.</small></td></tr>
 <tr><th>Local backup</th><td>
 <div id="d_copy"></div>
 <button type="button" id="d_save" disabled>Backup native profiles</button>
@@ -16,7 +16,7 @@
  if(!login_safe()||!support_mtd_rwfs())return;
  var panel=$('#dual8').show(),note=$('#d_note'),items=[],busy=false;
  function request(op,v){return $.ajax({type:'POST',url:'/qbt.cgi',headers:{'X-Padavan-Qbt':'1'},dataType:'text',data:{op:'rq_'+op,value:v}});}
- function size(n){return (+n/1024).toFixed(2)+' MiB';}
+ function size(n){if(!/^\d+$/.test(n))return '—';return +n<1024 ? +n+' KiB' : (+n/1024).toFixed(2)+' MiB';}
  function failed(){busy=false;$('#d_refresh').prop('disabled',false);note.text('Request failed. Refresh to check storage.');}
  function lock(){busy=true;panel.find('button').prop('disabled',true);}
  function refresh(message){
@@ -25,7 +25,7 @@
      var s={};items=[];
      $.each(data.split('\n'),function(_,line){var pair=line.split('=');if(pair[0]==='item')items.push(pair[1]);else s[pair[0]]=pair[1];});
      if(!s.total){failed();note.text('RWFS unavailable. Check USB Application and administrator access.');return;}
-     $('#d_space').text('Total '+size(s.total)+' · Used '+size(s.used)+' · Free '+size(s.free));
+     $('#d_space').text('Total '+size(s.total)+' · Used '+size(s.used)+' · Available '+size(s.free)+' · Reserved '+size(s.total-s.used-s.free));
      $('#d_sizes').text('qBittorrent '+size(s['qbittorrent-native'])+' · rqbit '+size(s['rqbit-native']));
      $('#d_copy').text(s.snapshot?'Saved · '+size(s['.dual-backup']):'No backup');
      $('#d_legacy').text(s.legacy?'Detected · /mnt/opt/ · '+items.join(', '):'Not detected');
