@@ -22,7 +22,7 @@ with sync_playwright() as pw:
  def serve(r):
     global binding
     path=r.request.url.split('/')[-1]
-    if path=='storage':return r.fulfill(body='<script src="/jquery.js"></script><script>var $j=jQuery.noConflict();function login_safe(){return true;}function support_mtd_rwfs(){return true;}</script>'+(here/'rwfs.html').read_text(),content_type='text/html')
+    if path=='storage':return r.fulfill(body='<meta charset=utf-8><script src="/jquery.js"></script><script>var $j=jQuery.noConflict();function login_safe(){return true;}function support_mtd_rwfs(){return true;}</script>'+(here/'rwfs.html').read_text(),content_type='text/html')
     if path=='qbt.cgi':
         assert r.request.headers.get('x-padavan-qbt')=='1'
         args=parse_qs(r.request.post_data);op=args['op'][0]
@@ -194,7 +194,7 @@ with sync_playwright() as pw:
  assert '1h 1m 41s' in p.inner_text('#rq_uptime')
  p.goto('http://padavan.test/storage')
  p.wait_for_function("document.getElementById('d_clean').disabled===false")
- assert p.inner_text('#d_space')=='Total 83.44 MiB · Used 8.77 MiB · Available 70.37 MiB · Reserved 4.29 MiB'
+ assert p.inner_text('#d_space')=='Total 83.44 MiB · Used 8.77 MiB · Available 70.37 MiB · Reserved 4.29 MiB',repr(p.inner_text('#d_space'))
  assert p.inner_text('#d_sizes')=='qBittorrent 11.81 MiB · rqbit 4 KiB'
  assert p.inner_text('#dual8 tr:first-child th')=='Internal storage'
  assert p.locator('#dual8 tr:first-child th').evaluate("el=>getComputedStyle(el).backgroundColor")=='rgb(227, 227, 227)'
