@@ -1,6 +1,16 @@
-# Install and configure native qBittorrent
+# MI-R3G Dual v1.0.0 · Installation and configuration
 
 [Project overview](../README.md) · [Magyarul](TELEPITES.md) · [Build checks](BUILD.md)
+
+## Using both clients
+
+Stop both before flashing. Back up `/mnt/opt/qbittorrent-native` (qBittorrent 5.3.1) and `/mnt/opt/rqbit-native` (rqbit 9.1.0 settings). Back up the USB drive's hidden `.padavan-rqbit` sessions and logs separately. Keep this directory private.
+
+Under **Administration → Settings → Internal storage**, Refresh updates sizes and the time of the last successful query. UBIFS compression can make directory usage differ from filesystem usage. Stop both services before **Backup native profiles**. It replaces a single local copy at `/mnt/opt/.dual-backup`. It may contain credentials. Copy it privately off device via SFTP. Restore overwrites the included profiles. Remove Entware deletes all listed directories including personal files. No deletion is required for an upgrade.
+
+Hard-refresh after upgrading. Under **USB Application → Common Setting** stop the client you want to edit. For rqbit use Save drive, then Browse folders and save a folder. Each folder has a separate session. Save other edits with Apply. After starting, use Show temporary password when applicable. Limit optional authentication bypass to trusted LAN subnets.
+
+Example concurrent setup: qBittorrent WebUI 9080, peer 59567, folder `/down/qbittorrent`. rqbit WebUI 3030, peer 4240, DHT UDP 23378, folder `/down/rqbit`. Port conflicts produce a warning but can be saved. Fast Resume may still require rechecking. Manual Stop disarms watchdog restarts.
 
 ## 1. Check the router and back up
 
@@ -22,7 +32,7 @@ For an existing native installation, stop the client and back up the entire `/mn
 
 ## 2. Upgrade Padavan
 
-Download the matching TRX from [v1.0.0-rc.3](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.3) and check its filename and SHA-256 against [SHA256SUMS](../release/SHA256SUMS). If the hash differs, stop. In **Administration → Firmware Upgrade**, select the verified `.trx` file. Leave power and Ethernet connected through the reboot. If Padavan rejects the image, stop and check compatibility.
+Download the matching TRX from [dual-v1.0.0](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/dual-v1.0.0) and check its filename and SHA-256 against [SHA256SUMS](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/download/dual-v1.0.0/SHA256SUMS). If the hash differs, stop. In **Administration → Firmware Upgrade**, select the verified `.trx` file. Leave power and Ethernet connected through the reboot. If Padavan rejects the image, stop and check compatibility.
 
 Reconnect at the router's LAN address. Refresh the browser with Ctrl+F5. Open **USB Application → Common Setting → qBittorrent (built into firmware)**. The direct page is `/Advanced_AiDisk_others.asp`.
 

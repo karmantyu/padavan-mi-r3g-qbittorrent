@@ -1,8 +1,18 @@
-# Natív qBittorrent telepítése Xiaomi Mi Router 3G-re
+# MI-R3G Dual v1.0.0 · Telepítés és beállítás
 
 [Projekt](../README.md) · [English](INSTALL.md) · [Fordítási adatok](BUILD.md)
 
 A qBittorrent 5.3.1 a firmware része. Új telepítéshez elég a router belső, írható tárhelye a profilnak és egy USB-meghajtó a letöltéseknek. Az angol kezelőfelület gombjait az eredeti nevükön találod meg az útmutatóban.
+
+## A két kliens használata
+
+Frissítés előtt állítsd le mindkettőt. A qBittorrent 5.3.1 profilja a `/mnt/opt/qbittorrent-native`, az rqbit 9.1.0 beállításai a `/mnt/opt/rqbit-native` mappában vannak. Az rqbit munkameneteit és naplóit a meghajtó rejtett `.padavan-rqbit` mappája tárolja. Ezt külön mentsd, a megosztásokból zárd ki.
+
+**Administration → Settings → Internal storage** alatt a Refresh frissíti a méreteket és a lekérés idejét. A tömörítés miatt a könyvtárméretek összege eltérhet a foglalt helytől. Mindkét kliens leállítása után a Backup native profiles felülírja az egyetlen helyi mentést. A `/mnt/opt/.dual-backup` bejelentkezési adatokat tartalmazhat. Másold SFTP-vel biztonságos helyre. A Restore felülírja a mentésben szereplő profilokat. A Remove Entware a felsorolt teljes könyvtárakat törli, a személyes fájlokkal együtt. Normál frissítéshez egyik törlési művelet sem szükséges.
+
+Frissítés után Ctrl+F5. Az **USB Application → Common Setting** oldalon állítsd le a szerkesztendő klienst. Az rqbitnél a Save drive után a Browse folders gombbal válassz és ments mappát. A kijelölt mappához saját munkamenet tartozik. A további módosításokat az Apply gomb menti. Indítás után a Show temporary password mutatja az ideiglenes jelszót. A jelszó nélküli hozzáférést csak megbízható helyi alhálózatra engedélyezd.
+
+Példa párhuzamos használatra: qBittorrent WebUI 9080, peer 59567, mappa `/down/qbittorrent`. rqbit WebUI 3030, peer 4240, DHT UDP 23378, mappa `/down/rqbit`. Az ütközésre figyelmeztető jelzés mellett is menthetők az értékek. A Fast Resume időnként újraellenőrizhet. A kézi Stop leállítja a watchdog újraindításait is.
 
 ## 1. Ellenőrzés és mentés
 
@@ -24,17 +34,17 @@ A mentéseket tartsd bizalmasan. A konfiguráció jelszóadatokat és egyéb sze
 
 ## 2. A firmware frissítése
 
-A [v1.0.0-rc.3 előzetes kiadás](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/v1.0.0-rc.3) mindkét változatát telepítette és működőképesnek találta a készítő. Egyes szolgáltatások tesztelése még hátravan.
+A [Dual v1.0.0 stabil kiadás](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/dual-v1.0.0) a Padavan 107-re épül.
 
 Elsőként a **Standard** változatot használd. Ennél a rendszerindító beállítása határozza meg az órajelet. Az 1100 MHz-es kiadás kísérleti, instabil működést vagy indítási hibát okozhat.
 
-A firmware-hez tartozó ellenőrzőösszegek a [SHA256SUMS](../release/SHA256SUMS) fájlban találhatók.
+A firmware-hez tartozó ellenőrzőösszegek a [SHA256SUMS](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/download/dual-v1.0.0/SHA256SUMS) fájlban találhatók.
 
-Az alábbi PowerShell-parancsok a Standard tesztkiadást ellenőrzik. Abban a mappában futtasd őket, amelyben a TRX van.
+Az alábbi PowerShell-parancsok a Standard kiadást ellenőrzik. Abban a mappában futtasd őket, amelyben a TRX van.
 
 ```powershell
-$f = 'MI-R3G-qBittorrent-5.3.1-standard-rc3.trx'
-$expected = 'e62f955fb296d8867840633db3c90146e412d286e76df474f0ef79cf6cb9d935'
+$f = 'MI-R3G-Dual-v1.0.0-standard.trx'
+$expected = '1e5a444a365a72c8035e30191d5778fbe12db2b1731366b7b375d10f124d592f'
 (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $expected
 ```
 

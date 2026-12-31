@@ -1,19 +1,9 @@
-# RC3 build
+# MI-R3G Dual v1.0.0 · Build / Fordítás
 
-Use Ubuntu 24.04 with the packages listed in [.github/workflows/rc3.yml](../.github/workflows/rc3.yml). Run `bash rc3.sh standard` or `bash rc3.sh oc1100` from the project root without root privileges. The script checks out the pinned Padavan revision, verifies the toolchain and RC1 input, checks the extracted executable against binary.sha256 and builds a new firmware. See [application build](../BUILD-MIPS.md), [configurations](../release/) and [verified hashes](../release/SHA256SUMS). Build timestamps can change output hashes.
+[Stable source](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/tree/dual-v1.0.0) · [Release](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/releases/tag/dual-v1.0.0)
 
-## GitHub Actions
+1. [Padavan 107 base](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/actions/runs/52838410969) · [workflow](../.github/workflows/mi-rc8-base.yml) · [rc8.sh](../rc8.sh). Build Standard and OC1100 with the pinned UPSTREAM commit and uClibc-ng 1.0.61 toolchain. These intermediate images are incomplete. Do not flash them.
+2. [rqbit MIPS CLI](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/actions/runs/52800162582) · [workflow](../.github/workflows/mi-rc7-client.yml). Apply the port, uTP and LAN patches and build the embedded WebUI.
+3. [Stable integration](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/actions/runs/52950561912) · [workflow](../.github/workflows/mi-dual-stable.yml). Update both input run IDs after rebuilding expired artifacts. Check the branch and path filters before pushing a dedicated build branch. Browser tests use simulated CGI responses. QEMU tests exercise MIPS userspace. Verify CRC, filesystem inventory and the 20 MiB limit. Only flash the final Dual artifacts after checking SHA-256.
 
-Run [MI-R3G RC3 offline builds](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/actions/workflows/rc3.yml) manually on main to build both profiles. The [Standard job](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/actions/runs/51363499762/job/158689630610) and [OC job](https://github.com/karmantyu/padavan-mi-r3g-qbittorrent/actions/runs/51360437898/job/158678996883) produced the released images. Both use a newly compiled kernel and userspace with the same verified qBittorrent 5.3.1 executable. The reference to RC1 in the build script identifies the binary input.
-
-## Local build
-
-Run from the repository root as an unprivileged user with the dependencies listed in the workflow.
-
-```bash
-bash rc3.sh standard
-bash rc3.sh oc1100
-(cd dist && sha256sum -c standard-SHA256SUMS && sha256sum -c oc1100-SHA256SUMS)
-```
-
-Start with an empty dist directory. The scripts keep the build trees in your home directory. The OC patch uses the PLL900 configuration switch to select the modified 1100 MHz target. The configured frequency still requires measurement on the device.
+A forrás a dual-v1.0.0 címkén található. Az első két munkafolyamat a két alapfirmware-t és az rqbit klienst állítja elő. Ha a korábbi fájlok lejártak, futtasd újra ezeket, majd írd át a két run-id értéket a harmadik munkafolyamatban. Ellenőrizd az ágnév- és útvonalszűrőket. Csak a harmadik lépés ellenőrzött Dual TRX fájljai telepíthetők. A tesztek mellett fizikai routeres ellenőrzés is szükséges.
